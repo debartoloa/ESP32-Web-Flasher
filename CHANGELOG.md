@@ -2,6 +2,14 @@
 
 Tutte le modifiche rilevanti a questo progetto saranno documentate in questo file secondo il formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.3.0] - 2026-12-12
+
+### Added
+- Nuova modalità **Multi-File / Manifest** nello Step 2 con supporto drag-and-drop e selezione per `manifest.json` (formato ESP Web Tools) e relativi `.bin`, senza sostituzioni con bootloader o partizioni interne.
+- Slot manuali configurabili per `bootloader.bin` (`0x0` o `0x1000`), `partitions.bin` (`0x8000`), `boot_app0.bin` (`0xE000`) e `firmware.bin` (`0x10000`) con validazione offset esadecimali/decimali e rilevamento offset duplicati.
+- Opzione **File unico completo (merged bin da 0x0)** per flashare direttamente `firmware_merged.bin` all'offset `0x0`.
+- Nuovo modulo condiviso `js/manifest-utils.js` e suite di test CLI `tests/manifest-utils.test.mjs` (`node --test tests/manifest-utils.test.mjs`).
+
 ## [1.2.1] - 2026-11-26
 
 ### Changed

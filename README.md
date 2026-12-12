@@ -1,8 +1,8 @@
 # ESP32 OTA Web Flasher
 
 Progetto completo per **ESP32-S3** composto da:
-1. **Firmware base PlatformIO / Arduino** con Access Point Wi-Fi (`ESP-Setup`), supporto **mDNS** (`esp-setup.local`), tabella partizioni **Dual-OTA** (`default_8MB.csv`) e Web Server HTTP integrato per aggiornamenti firmware **Over-The-Air (OTA)** tramite file `.bin`.
-2. **Sito web statico pronto per GitHub Pages (`docs/`)** basato su **ESP Web Tools** e **Web Serial API** per flashare la scheda direttamente dal browser via USB.
+1. **Firmware base PlatformIO / Arduino** multi-target (`ESP32`, `ESP32-S3`, `ESP32-C3`, `ESP32-S2`) con Access Point Wi-Fi (`ESP-Setup`), supporto **mDNS** (`esp-setup.local`), tabella partizioni **Dual-OTA** (`min_spiffs.csv` su ESP32/C3 da 4MB, `default_8MB.csv` su ESP32-S3) e Web Server HTTP integrato per aggiornamenti firmware **Over-The-Air (OTA)** tramite file `.bin`.
+2. **Sito web statico pronto per GitHub Pages** basato su **`esptool-js`** e **Web Serial API** per flashare la scheda direttamente dal browser via USB.
 3. **Script post-build (`copy_firmware.py`)** che esporta automaticamente tutti i binari necessari in `firmware/` al termine di ogni compilazione.
 
 ---
@@ -19,7 +19,11 @@ OTA-ESP32/
 ├── index.html                  # Web Flasher UI a 3 step (esptool-js)
 ├── manifest.json               # Manifest ESP Web Tools di riferimento
 ├── css/style.css               # Stile Dark Mode responsive
-├── js/app.js                   # Logica Web Serial API (esptool-js) e caricamento .bin
+├── js/
+│   ├── app.js                  # Logica Web Serial API (esptool-js), modalità standard e Multi-File
+│   └── manifest-utils.js       # Parser manifest.json ESP Web Tools, offset e pianificazione flash
+├── tests/
+│   └── manifest-utils.test.mjs # Test CLI Node.js per manifest, offset, merged bin e binari repo
 ├── firmware/                   # Generata automaticamente da copy_firmware.py
 │   ├── esp32/                  # ESP32 classico (bootloader @ 0x1000)
 │   ├── esp32s3/                # ESP32-S3 (bootloader @ 0x0000)
@@ -54,13 +58,27 @@ Il sito web nella root del repository utilizza **`esptool-js`** (Web Serial API)
 1. **Dispositivo:** collega l'ESP32-S3 via USB e clicca **Seleziona Dispositivo USB** (se necessario usa `BOOT` + `RESET`).
 2. **Firmware:** scegli tra:
    - **Firmware Base OTA** (pronto all'uso: stampa saluto + IP su seriale, avvia AP `ESP-Setup` e portale OTA su `192.168.4.1`).
-   - **Carica tuo `.bin`:** seleziona un qualsiasi `firmware.bin` compilato sul tuo PC; il flasher aggiunge automaticamente `bootloader.bin` (`0x0000`), `partitions.bin` (`0x8000`) e `boot_app0.bin` (`0xE000`) per eseguire il primo flash completo da zero.
+   - **Carica tuo `.bin` (modalità standard a file singolo):** seleziona un qualsiasi `firmware.bin` compilato sul tuo PC; con la spunta attiva il flasher aggiunge automaticamente `bootloader.bin` (`0x1000` su ESP32/S2, `0x0000` su S3/C3), `partitions.bin` (`0x8000`) e `boot_app0.bin` (`0xE000`) per eseguire il primo flash completo da zero.
+   - **Multi-File / Manifest (Flash Completo senza sostituzioni interne):**
+     - Trascina o seleziona un **`manifest.json`** (formato ESP Web Tools) insieme ai relativi `.bin` referenziati (con selezione automatica della build in base al chip rilevato o manuale se multi-build).
+     - Oppure carica manualmente i singoli file negli slot dedicati con **offset configurabili** (`bootloader.bin` @ `0x0` o `0x1000`, `partitions.bin` @ `0x8000`, `boot_app0.bin` @ `0xE000`, `firmware.bin` @ `0x10000`) senza alcuna sostituzione con file generati internamente.
+     - Spunta opzionale **"File unico completo (merged bin da 0x0)"** per caricare direttamente un file `firmware_merged.bin` all'offset `0x0`.
 3. **Flash:** scegli se eseguire l'erase completo della memoria (`eraseAll`) e clicca **Flash Firmware**.
 
 Per attivarlo su GitHub Pages:
 1. Effettua il push del repository su GitHub (inclusi i file in `firmware/*.bin`).
 2. In **Settings → Pages → Source**, seleziona **Deploy from a branch → `main` / `/ (root)`**.
 3. Apri l'URL GitHub Pages con **Google Chrome**, **Microsoft Edge** o **Opera** su desktop.
+
+---
+
+## Test CLI
+
+Esegui la suite di test automatici (Node.js 18+, zero dipendenze) per verificare il parser `manifest.json`, la validazione degli offset, la modalità `merged bin`, gli slot manuali e la presenza di tutti i binari per famiglia:
+
+```bash
+node --test tests/manifest-utils.test.mjs
+```
 
 ---
 

@@ -1,35 +1,13 @@
 import { Transport, ESPLoader } from "https://unpkg.com/esptool-js/bundle.js";
-
-const FAMILIES = {
-  esp32: {
-    label: "ESP32 Classico",
-    bootloaderAddress: 0x1000,
-    bootloaderHex: "0x1000",
-    partitionLabel: "Layout 4MB (min_spiffs): Dual OTA 1.9MB + FS",
-    dir: "./firmware/esp32",
-  },
-  esp32s3: {
-    label: "ESP32-S3",
-    bootloaderAddress: 0x0000,
-    bootloaderHex: "0x0000",
-    partitionLabel: "Layout 8MB/16MB Dual OTA",
-    dir: "./firmware/esp32s3",
-  },
-  esp32c3: {
-    label: "ESP32-C3",
-    bootloaderAddress: 0x0000,
-    bootloaderHex: "0x0000",
-    partitionLabel: "Layout 4MB (min_spiffs): Dual OTA 1.9MB + FS",
-    dir: "./firmware/esp32c3",
-  },
-  esp32s2: {
-    label: "ESP32-S2",
-    bootloaderAddress: 0x1000,
-    bootloaderHex: "0x1000",
-    partitionLabel: "Layout 4MB (default): Dual OTA 1.28MB",
-    dir: "./firmware/esp32s2",
-  },
-};
+import {
+  FAMILIES,
+  detectFamilyFromChip,
+  getDefaultMultiFileSlots,
+  parseEspWebToolsManifest,
+  selectManifestBuild,
+  matchFilesToManifestParts,
+  resolveMultiFilePlan,
+} from "./manifest-utils.js";
 
 const state = {
   port: null,
@@ -37,8 +15,15 @@ const state = {
   esploader: null,
   chipName: null,
   family: "esp32s3",
-  fwMode: "base", // "base" | "custom"
+  fwMode: "base", // "base" | "custom" | "multifile"
   customFile: null,
+  mergedEnabled: false,
+  mergedFile: null,
+  manifest: null,
+  manifestBuildIndex: 0,
+  manifestFiles: [],
+  manifestError: null,
+  manualSlots: getDefaultMultiFileSlots("esp32s3"),
   isFlashing: false,
 };
 
@@ -55,14 +40,32 @@ const el = {
   targetFamilyLabel: document.getElementById("target-family-label"),
   tabBase: document.getElementById("tab-base"),
   tabCustom: document.getElementById("tab-custom"),
+  tabMultifile: document.getElementById("tab-multifile"),
   panelBase: document.getElementById("panel-base"),
   panelCustom: document.getElementById("panel-custom"),
+  panelMultifile: document.getElementById("panel-multifile"),
   customBinInput: document.getElementById("custom-bin-input"),
   customFileLabel: document.getElementById("custom-file-label"),
   chkIncludeBaseParts: document.getElementById("chk-include-base-parts"),
   partitionLayoutNote: document.getElementById("partition-layout-note"),
   layoutNoteTitle: document.getElementById("layout-note-title"),
   layoutNoteDetail: document.getElementById("layout-note-detail"),
+  chkMergedBin: document.getElementById("chk-merged-bin"),
+  mergedBinSection: document.getElementById("merged-bin-section"),
+  mergedDropZone: document.getElementById("merged-drop-zone"),
+  mergedBinInput: document.getElementById("merged-bin-input"),
+  mergedFileLabel: document.getElementById("merged-file-label"),
+  multifilePartsSection: document.getElementById("multifile-parts-section"),
+  manifestDropZone: document.getElementById("manifest-drop-zone"),
+  manifestFilesInput: document.getElementById("manifest-files-input"),
+  manifestDropLabel: document.getElementById("manifest-drop-label"),
+  manifestBuildWrap: document.getElementById("manifest-build-wrap"),
+  manifestBuildSelect: document.getElementById("manifest-build-select"),
+  manualSlotsList: document.getElementById("manual-slots-list"),
+  btnResetMultifile: document.getElementById("btn-reset-multifile"),
+  multifileStatus: document.getElementById("multifile-status"),
+  multifileStatusTitle: document.getElementById("multifile-status-title"),
+  multifileStatusDetail: document.getElementById("multifile-status-detail"),
   chkEraseAll: document.getElementById("chk-erase-all"),
   btnFlash: document.getElementById("btn-flash"),
   progressArea: document.getElementById("progress-area"),
@@ -87,13 +90,27 @@ const logger = {
   },
 };
 
-function detectFamilyFromChip(chipName) {
-  const upper = String(chipName || "").toUpperCase();
-  if (upper.includes("ESP32-S3")) return "esp32s3";
-  if (upper.includes("ESP32-C3")) return "esp32c3";
-  if (upper.includes("ESP32-S2")) return "esp32s2";
-  if (upper.includes("ESP32")) return "esp32";
-  return null;
+function escapeHtml(text) {
+  return String(text || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function getActiveManifestBuild() {
+  if (!state.manifest || !Array.isArray(state.manifest.builds)) return null;
+  return state.manifest.builds[state.manifestBuildIndex] || null;
+}
+
+function getCurrentMultiFilePlan() {
+  return resolveMultiFilePlan({
+    mergedEnabled: state.mergedEnabled,
+    mergedFile: state.mergedFile,
+    manifestBuild: getActiveManifestBuild(),
+    manifestFiles: state.manifestFiles,
+    manualSlots: state.manualSlots,
+  });
 }
 
 async function fetchBinaryUint8(url) {
@@ -103,6 +120,82 @@ async function fetchBinaryUint8(url) {
   }
   const buffer = await response.arrayBuffer();
   return new Uint8Array(buffer);
+}
+
+function setMultifileStatus(title, detail, variant = "muted") {
+  el.multifileStatusTitle.textContent = title;
+  el.multifileStatusDetail.textContent = detail;
+  el.multifileStatus.classList.remove("layout-note-muted", "layout-note-error");
+  if (variant === "muted") {
+    el.multifileStatus.classList.add("layout-note-muted");
+  } else if (variant === "error") {
+    el.multifileStatus.classList.add("layout-note-error");
+  }
+}
+
+function renderManualSlots() {
+  el.manualSlotsList.innerHTML = "";
+  state.manualSlots.forEach((slot) => {
+    const row = document.createElement("div");
+    row.className = "slot-row";
+
+    const offsetInput = document.createElement("input");
+    offsetInput.type = "text";
+    offsetInput.className = "slot-offset";
+    offsetInput.value = slot.offsetText;
+    offsetInput.title = "Offset flash (es. 0x0, 0x1000, 0x8000, 0xE000, 0x10000)";
+    offsetInput.addEventListener("input", (event) => {
+      slot.offsetText = event.target.value;
+      slot.offsetEdited = true;
+      updateUIState();
+    });
+
+    const fileLabel = document.createElement("label");
+    fileLabel.className = `slot-file-btn${slot.file ? " has-file" : ""}`;
+    fileLabel.title = slot.file ? slot.file.name : `Seleziona ${slot.label}`;
+    const fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = ".bin";
+    fileInput.addEventListener("change", (event) => {
+      const file = event.target.files?.[0] || null;
+      slot.file = file;
+      if (file) {
+        state.manifest = null;
+        state.manifestFiles = [];
+        state.manifestError = null;
+        el.manifestBuildWrap.hidden = true;
+        el.manifestDropLabel.innerHTML =
+          'Trascina qui <code>manifest.json</code> e i relativi <code>.bin</code> (oppure clicca)';
+      }
+      renderManualSlots();
+      updateUIState();
+    });
+
+    const textSpan = document.createElement("span");
+    textSpan.textContent = slot.file
+      ? `${slot.file.name} (${Math.round(slot.file.size / 1024)} KB)`
+      : slot.label;
+
+    fileLabel.appendChild(fileInput);
+    fileLabel.appendChild(textSpan);
+
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "slot-clear-btn";
+    clearBtn.textContent = "×";
+    clearBtn.title = "Rimuovi file";
+    clearBtn.hidden = !slot.file;
+    clearBtn.addEventListener("click", () => {
+      slot.file = null;
+      renderManualSlots();
+      updateUIState();
+    });
+
+    row.appendChild(offsetInput);
+    row.appendChild(fileLabel);
+    row.appendChild(clearBtn);
+    el.manualSlotsList.appendChild(row);
+  });
 }
 
 function updatePartsPreview() {
@@ -124,7 +217,7 @@ function updatePartsPreview() {
     rows.push(["0x8000", `${state.family}/partitions.bin (${fam.partitionLabel})`]);
     rows.push(["0xE000", `${state.family}/boot_app0.bin (auto)`]);
     rows.push(["0x10000", `${state.family}/firmware.bin (Base OTA)`]);
-  } else {
+  } else if (state.fwMode === "custom") {
     const fileName = state.customFile ? state.customFile.name : "Seleziona file .bin...";
     if (el.chkIncludeBaseParts.checked) {
       rows.push([fam.bootloaderHex, `${state.family}/bootloader.bin (auto)`]);
@@ -134,16 +227,86 @@ function updatePartsPreview() {
     } else {
       rows.push(["0x0000", `${fileName} (immagine completa)`]);
     }
+  } else {
+    const plan = getCurrentMultiFilePlan();
+    if (plan.items.length > 0) {
+      for (const item of plan.items) {
+        const tag =
+          item.source === "merged"
+            ? "merged"
+            : item.source === "manifest"
+              ? item.file
+                ? "manifest"
+                : "MANCANTE"
+              : "manuale";
+        rows.push([item.offsetHex, `${item.label} (${tag})`]);
+      }
+    } else {
+      rows.push(["—", "Nessun file selezionato in Multi-File / Manifest"]);
+    }
+
+    if (state.manifestError) {
+      setMultifileStatus("Errore manifest.json", state.manifestError, "error");
+    } else if (state.mergedEnabled) {
+      if (plan.ready) {
+        setMultifileStatus(
+          "File unico pronto",
+          `${state.mergedFile.name} verrà scritto direttamente all'offset 0x0.`,
+          "ok"
+        );
+      } else {
+        setMultifileStatus("In attesa del file merged", plan.errors[0], "muted");
+      }
+    } else if (state.manifest) {
+      const build = getActiveManifestBuild();
+      if (plan.ready) {
+        setMultifileStatus(
+          `Manifest pronto (${build.chipFamily})`,
+          `${plan.items.length} file abbinati. Nessuna sostituzione con bootloader/partizioni interne.`,
+          "ok"
+        );
+      } else {
+        setMultifileStatus(
+          `Manifest caricato (${build.chipFamily})`,
+          plan.errors.join(" "),
+          "error"
+        );
+      }
+    } else if (plan.ready) {
+      setMultifileStatus(
+        "File manuali pronti",
+        `${plan.items.length} partizioni configurate. Verranno scritte senza sostituzioni interne.`,
+        "ok"
+      );
+    } else if (state.manualSlots.some((s) => Boolean(s.file))) {
+      setMultifileStatus("Configurazione non valida", plan.errors.join(" "), "error");
+    } else {
+      setMultifileStatus(
+        "Modalità diretta (nessuna sostituzione interna)",
+        "Carica un manifest.json (ESP Web Tools) oppure assegna i singoli file binari con offset personalizzati.",
+        "muted"
+      );
+    }
   }
 
   el.partsPreview.innerHTML = rows
-    .map(([addr, name]) => `<li><span><code>${addr}</code></span><span>${name}</span></li>`)
+    .map(
+      ([addr, name]) =>
+        `<li><span><code>${escapeHtml(addr)}</code></span><span>${escapeHtml(name)}</span></li>`
+    )
     .join("");
 }
 
 function updateUIState() {
   const hasDevice = Boolean(state.esploader && state.chipName);
-  const hasFirmware = state.fwMode === "base" || Boolean(state.customFile);
+  let hasFirmware = false;
+  if (state.fwMode === "base") {
+    hasFirmware = true;
+  } else if (state.fwMode === "custom") {
+    hasFirmware = Boolean(state.customFile);
+  } else {
+    hasFirmware = !state.manifestError && getCurrentMultiFilePlan().ready;
+  }
 
   el.card1.classList.toggle("is-ready", hasDevice);
   el.card2.classList.toggle("is-ready", hasFirmware);
@@ -154,6 +317,153 @@ function updateUIState() {
   el.btnFlash.disabled = !(hasDevice && hasFirmware) || state.isFlashing;
 
   updatePartsPreview();
+}
+
+function syncManualBootloaderOffset() {
+  const fam = FAMILIES[state.family];
+  const bootSlot = state.manualSlots.find((s) => s.key === "bootloader");
+  if (bootSlot && !bootSlot.offsetEdited) {
+    bootSlot.offset = fam.bootloaderAddress;
+    bootSlot.offsetText = fam.bootloaderHex;
+    renderManualSlots();
+  }
+}
+
+function populateManifestBuildSelect() {
+  el.manifestBuildSelect.innerHTML = "";
+  if (!state.manifest || state.manifest.builds.length <= 1) {
+    el.manifestBuildWrap.hidden = true;
+    return;
+  }
+
+  state.manifest.builds.forEach((build, idx) => {
+    const opt = document.createElement("option");
+    opt.value = String(idx);
+    opt.textContent = `${build.chipFamily} (${build.parts.length} parti)`;
+    if (idx === state.manifestBuildIndex) opt.selected = true;
+    el.manifestBuildSelect.appendChild(opt);
+  });
+  el.manifestBuildWrap.hidden = false;
+}
+
+async function handleManifestAndBinSelection(fileList) {
+  const files = Array.from(fileList || []);
+  if (files.length === 0) return;
+
+  const jsonFile = files.find((f) => f.name.toLowerCase().endsWith(".json"));
+  const binFiles = files.filter((f) => f.name.toLowerCase().endsWith(".bin"));
+
+  if (jsonFile) {
+    setMultifileStatus("Lettura manifest.json...", `Elaborazione di ${jsonFile.name}...`, "muted");
+    try {
+      const text = await jsonFile.text();
+      const parsed = parseEspWebToolsManifest(text);
+      state.manifest = parsed;
+      state.manifestError = null;
+      const selection = selectManifestBuild(parsed, state.family);
+      state.manifestBuildIndex = selection.buildIndex;
+      populateManifestBuildSelect();
+
+      // Merge any newly selected/dropped .bin files with existing ones by name
+      const byName = new Map(state.manifestFiles.map((f) => [f.name.toLowerCase(), f]));
+      for (const f of binFiles) {
+        byName.set(f.name.toLowerCase(), f);
+      }
+      state.manifestFiles = Array.from(byName.values());
+
+      el.manifestDropLabel.textContent = `${jsonFile.name} (${parsed.builds.length} build)`;
+      logger.writeLine(
+        `[OK] Manifest "${parsed.name}" caricato (${selection.build.chipFamily}, ${selection.build.parts.length} file richiesti).`
+      );
+    } catch (err) {
+      state.manifest = null;
+      state.manifestError = err.message || String(err);
+      el.manifestBuildWrap.hidden = true;
+      logger.writeLine(`[ERRORE MANIFEST] ${state.manifestError}`);
+    }
+  } else if (binFiles.length > 0) {
+    if (state.manifest) {
+      const byName = new Map(state.manifestFiles.map((f) => [f.name.toLowerCase(), f]));
+      for (const f of binFiles) {
+        byName.set(f.name.toLowerCase(), f);
+      }
+      state.manifestFiles = Array.from(byName.values());
+      logger.writeLine(`[OK] Aggiunti ${binFiles.length} file .bin al manifest corrente.`);
+    } else {
+      // Auto-assign dropped .bin files to matching manual slots by filename
+      const { matched } = matchFilesToManifestParts(
+        state.manualSlots.map((s) => ({
+          path: s.label,
+          filename: s.label,
+          offset: s.offset,
+          slotKey: s.key,
+        })),
+        binFiles
+      );
+      let assigned = 0;
+      for (const m of matched) {
+        const slot = state.manualSlots.find((s) => s.key === m.slotKey);
+        if (slot) {
+          slot.file = m.file;
+          assigned += 1;
+        }
+      }
+      if (assigned > 0) {
+        renderManualSlots();
+        logger.writeLine(`[OK] Assegnati automaticamente ${assigned} file agli slot manuali.`);
+      } else {
+        logger.writeLine(
+          "[INFO] Nessun nome file standard riconosciuto: carica prima manifest.json o seleziona lo slot manuale."
+        );
+      }
+    }
+  }
+
+  updateUIState();
+}
+
+function resetMultifileState() {
+  state.manifest = null;
+  state.manifestBuildIndex = 0;
+  state.manifestFiles = [];
+  state.manifestError = null;
+  state.mergedFile = null;
+  state.manualSlots = getDefaultMultiFileSlots(state.family);
+
+  el.manifestFilesInput.value = "";
+  el.mergedBinInput.value = "";
+  el.manifestBuildWrap.hidden = true;
+  el.manifestDropLabel.innerHTML =
+    'Trascina qui <code>manifest.json</code> e i relativi <code>.bin</code> (oppure clicca)';
+  el.mergedFileLabel.innerHTML =
+    'Trascina o seleziona <code>firmware_merged.bin</code> (offset <code>0x0</code>)...';
+
+  renderManualSlots();
+  updateUIState();
+}
+
+function attachDropZone(zone, onFiles) {
+  if (!zone) return;
+  ["dragenter", "dragover"].forEach((eventName) => {
+    zone.addEventListener(eventName, (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      zone.classList.add("is-dragover");
+    });
+  });
+  ["dragleave", "drop"].forEach((eventName) => {
+    zone.addEventListener(eventName, (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      zone.classList.remove("is-dragover");
+    });
+  });
+  zone.addEventListener("drop", (event) => {
+    const files = event.dataTransfer?.files;
+    if (files && files.length > 0) {
+      onFiles(files);
+    }
+  });
 }
 
 async function disconnectDevice() {
@@ -204,10 +514,20 @@ async function connectDevice() {
     if (detected && FAMILIES[detected]) {
       state.family = detected;
       el.familySelect.value = detected;
-      logger.writeLine(`[OK] Dispositivo pronto: ${chipName} -> target selezionato: ${FAMILIES[detected].label}`);
+      syncManualBootloaderOffset();
+      if (state.manifest) {
+        const selection = selectManifestBuild(state.manifest, state.family);
+        state.manifestBuildIndex = selection.buildIndex;
+        populateManifestBuildSelect();
+      }
+      logger.writeLine(
+        `[OK] Dispositivo pronto: ${chipName} -> target selezionato: ${FAMILIES[detected].label}`
+      );
     } else {
       logger.writeLine(`[OK] Dispositivo pronto: ${chipName}`);
-      logger.writeLine(`[AVVISO] Chip "${chipName}" non riconosciuto automaticamente: verifica la famiglia selezionata nello Step 1.`);
+      logger.writeLine(
+        `[AVVISO] Chip "${chipName}" non riconosciuto automaticamente: verifica la famiglia selezionata nello Step 1.`
+      );
     }
 
     el.deviceStatus.textContent = `Connesso: ${chipName}`;
@@ -222,10 +542,30 @@ async function connectDevice() {
 }
 
 async function buildFileArray() {
+  if (state.fwMode === "multifile") {
+    const plan = getCurrentMultiFilePlan();
+    if (!plan.ready) {
+      throw new Error(plan.errors.join(" ") || "Configurazione Multi-File non completa.");
+    }
+    const items = [];
+    for (const part of plan.items) {
+      logger.writeLine(
+        `Lettura file [${part.source}]: ${part.label} (${part.file.size} byte) -> ${part.offsetHex}`
+      );
+      const buffer = await part.file.arrayBuffer();
+      items.push({
+        label: part.label,
+        address: part.address,
+        data: new Uint8Array(buffer),
+      });
+    }
+    return items;
+  }
+
+  // Existing standard modes (base & single-file custom) preserved unchanged
   const fam = FAMILIES[state.family];
   const fileArray = [];
-  const includeSystemParts =
-    state.fwMode === "base" || el.chkIncludeBaseParts.checked;
+  const includeSystemParts = state.fwMode === "base" || el.chkIncludeBaseParts.checked;
 
   if (includeSystemParts) {
     logger.writeLine(
@@ -243,7 +583,7 @@ async function buildFileArray() {
     });
     fileArray.push({
       label: `${state.family}/boot_app0.bin`,
-      address: 0xE000,
+      address: 0xe000,
       data: await fetchBinaryUint8(`${fam.dir}/boot_app0.bin`),
     });
   }
@@ -259,7 +599,9 @@ async function buildFileArray() {
     if (!state.customFile) {
       throw new Error("Nessun file .bin personalizzato selezionato.");
     }
-    logger.writeLine(`Lettura file locale: ${state.customFile.name} (${state.customFile.size} byte)...`);
+    logger.writeLine(
+      `Lettura file locale: ${state.customFile.name} (${state.customFile.size} byte)...`
+    );
     const buffer = await state.customFile.arrayBuffer();
     const targetAddr = el.chkIncludeBaseParts.checked ? 0x10000 : 0x0000;
     fileArray.push({
@@ -311,7 +653,9 @@ async function startFlash() {
     await new Promise((r) => setTimeout(r, 100));
     await state.transport.setRTS(false);
 
-    logger.writeLine("Scheda riavviata. Se hai installato il Firmware Base OTA, collegati al Wi-Fi 'ESP-Setup' (password: admin1234) e apri http://192.168.4.1/");
+    logger.writeLine(
+      "Scheda riavviata. Se hai installato il Firmware Base OTA, collegati al Wi-Fi 'ESP-Setup' (password: admin1234) e apri http://192.168.4.1/"
+    );
   } catch (err) {
     el.progressText.textContent = `Errore: ${err.message || err}`;
     logger.writeLine(`[ERRORE FLASH] ${err.message || err}`);
@@ -323,12 +667,14 @@ async function startFlash() {
 
 function setFirmwareMode(mode) {
   state.fwMode = mode;
-  const isBase = mode === "base";
 
-  el.tabBase.classList.toggle("active", isBase);
-  el.tabCustom.classList.toggle("active", !isBase);
-  el.panelBase.hidden = !isBase;
-  el.panelCustom.hidden = isBase;
+  el.tabBase.classList.toggle("active", mode === "base");
+  el.tabCustom.classList.toggle("active", mode === "custom");
+  el.tabMultifile.classList.toggle("active", mode === "multifile");
+
+  el.panelBase.hidden = mode !== "base";
+  el.panelCustom.hidden = mode !== "custom";
+  el.panelMultifile.hidden = mode !== "multifile";
 
   updateUIState();
 }
@@ -351,11 +697,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
   el.familySelect.addEventListener("change", (event) => {
     state.family = event.target.value;
+    syncManualBootloaderOffset();
+    if (state.manifest) {
+      const selection = selectManifestBuild(state.manifest, state.family);
+      state.manifestBuildIndex = selection.buildIndex;
+      populateManifestBuildSelect();
+    }
     updateUIState();
   });
 
   el.tabBase.addEventListener("click", () => setFirmwareMode("base"));
   el.tabCustom.addEventListener("click", () => setFirmwareMode("custom"));
+  el.tabMultifile.addEventListener("click", () => setFirmwareMode("multifile"));
 
   el.customBinInput.addEventListener("change", (event) => {
     const file = event.target.files?.[0] || null;
@@ -368,5 +721,43 @@ document.addEventListener("DOMContentLoaded", () => {
 
   el.chkIncludeBaseParts.addEventListener("change", updatePartsPreview);
 
+  el.chkMergedBin.addEventListener("change", () => {
+    state.mergedEnabled = el.chkMergedBin.checked;
+    el.mergedBinSection.hidden = !state.mergedEnabled;
+    el.multifilePartsSection.hidden = state.mergedEnabled;
+    updateUIState();
+  });
+
+  el.mergedBinInput.addEventListener("change", (event) => {
+    const file = event.target.files?.[0] || null;
+    state.mergedFile = file;
+    el.mergedFileLabel.textContent = file
+      ? `Merged pronto: ${file.name} (${Math.round(file.size / 1024)} KB @ 0x0)`
+      : "Trascina o seleziona firmware_merged.bin (offset 0x0)...";
+    updateUIState();
+  });
+
+  el.manifestFilesInput.addEventListener("change", (event) => {
+    handleManifestAndBinSelection(event.target.files);
+  });
+
+  el.manifestBuildSelect.addEventListener("change", (event) => {
+    state.manifestBuildIndex = Number.parseInt(event.target.value, 10) || 0;
+    updateUIState();
+  });
+
+  el.btnResetMultifile.addEventListener("click", resetMultifileState);
+
+  attachDropZone(el.manifestDropZone, handleManifestAndBinSelection);
+  attachDropZone(el.mergedDropZone, (files) => {
+    const binFile = Array.from(files).find((f) => f.name.toLowerCase().endsWith(".bin"));
+    if (binFile) {
+      state.mergedFile = binFile;
+      el.mergedFileLabel.textContent = `Merged pronto: ${binFile.name} (${Math.round(binFile.size / 1024)} KB @ 0x0)`;
+      updateUIState();
+    }
+  });
+
+  renderManualSlots();
   updateUIState();
 });

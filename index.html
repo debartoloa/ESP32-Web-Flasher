@@ -18,7 +18,7 @@
       </div>
       <div class="badges">
         <span class="badge badge-primary">ESP32 / S3 / C3 / S2</span>
-        <span class="badge badge-neutral">v1.2.1</span>
+        <span class="badge badge-neutral">v1.3.0</span>
         <span class="badge" id="serial-badge">Verifica Web Serial...</span>
       </div>
       <h1>ESP32 OTA Web Flasher</h1>
@@ -87,12 +87,15 @@
           </svg>
         </div>
 
-        <div class="fw-mode-tabs" role="tablist" aria-label="Tipo di firmware">
+        <div class="fw-mode-tabs fw-mode-tabs-3" role="tablist" aria-label="Tipo di firmware">
           <button type="button" class="tab-btn active" data-mode="base" id="tab-base">
             Firmware Base OTA
           </button>
           <button type="button" class="tab-btn" data-mode="custom" id="tab-custom">
             Carica tuo .bin
+          </button>
+          <button type="button" class="tab-btn" data-mode="multifile" id="tab-multifile">
+            Multi-File / Manifest
           </button>
         </div>
 
@@ -118,10 +121,47 @@
           </div>
         </div>
 
+        <div id="panel-multifile" class="fw-panel" hidden>
+          <label class="checkbox-row">
+            <input type="checkbox" id="chk-merged-bin">
+            <span><strong>File unico completo</strong> (merged bin da <code>0x0</code>, es. <code>firmware_merged.bin</code>)</span>
+          </label>
+
+          <div id="merged-bin-section" class="sub-panel" hidden>
+            <label class="file-drop" id="merged-drop-zone" for="merged-bin-input">
+              <input type="file" id="merged-bin-input" accept=".bin">
+              <span id="merged-file-label">Trascina o seleziona <code>firmware_merged.bin</code> (offset <code>0x0</code>)...</span>
+            </label>
+          </div>
+
+          <div id="multifile-parts-section" class="sub-panel">
+            <label class="file-drop" id="manifest-drop-zone" for="manifest-files-input">
+              <input type="file" id="manifest-files-input" accept=".json,.bin" multiple>
+              <span id="manifest-drop-label">Trascina qui <code>manifest.json</code> e i relativi <code>.bin</code> (oppure clicca)</span>
+            </label>
+
+            <div id="manifest-build-wrap" class="select-wrap" hidden>
+              <label for="manifest-build-select">Build dal manifest</label>
+              <select id="manifest-build-select"></select>
+            </div>
+
+            <div class="manual-slots-header">
+              <span>Slot manuali con offset configurabili</span>
+              <button type="button" id="btn-reset-multifile" class="btn btn-ghost btn-xs">Azzera</button>
+            </div>
+            <div id="manual-slots-list" class="manual-slots-list"></div>
+          </div>
+
+          <div class="layout-note layout-note-muted" id="multifile-status">
+            <strong id="multifile-status-title">Modalità diretta (nessuna sostituzione interna)</strong>
+            <span id="multifile-status-detail">Carica un manifest.json (ESP Web Tools) oppure assegna i singoli file binari con offset personalizzati.</span>
+          </div>
+        </div>
+
         <div class="step-footer">
           <h2>2. FIRMWARE</h2>
           <p>
-            Scegli il Firmware Base OTA pronto all'uso oppure carica il tuo <code>firmware.bin</code>: i componenti di avvio vengono aggiunti in automatico.
+            Scegli il Firmware Base OTA, carica un singolo <code>.bin</code> (modalità standard) oppure usa <strong>Multi-File / Manifest</strong> senza sostituzioni interne.
           </p>
         </div>
       </section>
