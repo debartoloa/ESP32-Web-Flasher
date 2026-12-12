@@ -2,10 +2,14 @@ import { Transport, ESPLoader } from "https://unpkg.com/esptool-js/bundle.js";
 import {
   FAMILIES,
   detectFamilyFromChip,
+  formatOffsetHex,
   getDefaultMultiFileSlots,
+  getMergedBaseAddress,
+  isMergedBinaryFilename,
   parseEspWebToolsManifest,
   selectManifestBuild,
   matchFilesToManifestParts,
+  resolveCustomSingleFilePlan,
   resolveMultiFilePlan,
 } from "./manifest-utils.js";
 
@@ -46,6 +50,8 @@ const el = {
   panelMultifile: document.getElementById("panel-multifile"),
   customBinInput: document.getElementById("custom-bin-input"),
   customFileLabel: document.getElementById("custom-file-label"),
+  chkFullImage: document.getElementById("chk-full-image"),
+  rowIncludeBaseParts: document.getElementById("row-include-base-parts"),
   chkIncludeBaseParts: document.getElementById("chk-include-base-parts"),
   partitionLayoutNote: document.getElementById("partition-layout-note"),
   layoutNoteTitle: document.getElementById("layout-note-title"),
@@ -107,6 +113,7 @@ function getCurrentMultiFilePlan() {
   return resolveMultiFilePlan({
     mergedEnabled: state.mergedEnabled,
     mergedFile: state.mergedFile,
+    familyKey: state.family,
     manifestBuild: getActiveManifestBuild(),
     manifestFiles: state.manifestFiles,
     manualSlots: state.manualSlots,
@@ -203,11 +210,33 @@ function updatePartsPreview() {
   el.targetFamilyLabel.textContent = fam.label;
 
   if (el.partitionLayoutNote) {
-    const showNote = el.chkIncludeBaseParts.checked;
-    el.partitionLayoutNote.hidden = !showNote;
-    if (showNote) {
+    const customPlan =
+      state.customFile
+        ? resolveCustomSingleFilePlan({
+            file: state.customFile,
+            familyKey: state.family,
+            includeBaseParts: el.chkIncludeBaseParts.checked,
+            isFullImage: el.chkFullImage.checked,
+          })
+        : null;
+
+    if (customPlan && customPlan.isMerged) {
+      el.partitionLayoutNote.hidden = false;
+      el.layoutNoteTitle.textContent = customPlan.autoDetectedMerged
+        ? `${fam.label} — Rilevato file *_merged.bin`
+        : `${fam.label} — Immagine completa selezionata`;
+      el.layoutNoteDetail.textContent = `Scrittura diretta all'indirizzo base ${customPlan.items[0].offsetHex} senza iniettare bootloader o partizioni generiche.`;
+    } else if (el.chkFullImage.checked) {
+      const baseHex = formatOffsetHex(getMergedBaseAddress(state.family));
+      el.partitionLayoutNote.hidden = false;
+      el.layoutNoteTitle.textContent = `${fam.label} — Immagine completa (bootloader + partizioni inclusi)`;
+      el.layoutNoteDetail.textContent = `Il file selezionato verrà scritto direttamente all'indirizzo base ${baseHex} senza sostituzioni interne.`;
+    } else if (el.chkIncludeBaseParts.checked) {
+      el.partitionLayoutNote.hidden = false;
       el.layoutNoteTitle.textContent = `${fam.label} — ${fam.partitionLabel}`;
       el.layoutNoteDetail.textContent = `Offset: Bootloader ${fam.bootloaderHex} · Partitions 0x8000 · boot_app0 0xE000 · App 0x10000`;
+    } else {
+      el.partitionLayoutNote.hidden = true;
     }
   }
 
@@ -219,13 +248,32 @@ function updatePartsPreview() {
     rows.push(["0x10000", `${state.family}/firmware.bin (Base OTA)`]);
   } else if (state.fwMode === "custom") {
     const fileName = state.customFile ? state.customFile.name : "Seleziona file .bin...";
-    if (el.chkIncludeBaseParts.checked) {
+    const baseHex = formatOffsetHex(getMergedBaseAddress(state.family));
+    if (state.customFile) {
+      const plan = resolveCustomSingleFilePlan({
+        file: state.customFile,
+        familyKey: state.family,
+        includeBaseParts: el.chkIncludeBaseParts.checked,
+        isFullImage: el.chkFullImage.checked,
+      });
+      for (const item of plan.items) {
+        const tag =
+          item.source === "auto"
+            ? "auto"
+            : item.source === "merged-auto"
+              ? "merged auto"
+              : item.source === "merged"
+                ? "immagine completa"
+                : "tuo firmware";
+        rows.push([item.offsetHex, `${item.label} (${tag})`]);
+      }
+    } else if (!el.chkFullImage.checked && el.chkIncludeBaseParts.checked) {
       rows.push([fam.bootloaderHex, `${state.family}/bootloader.bin (auto)`]);
       rows.push(["0x8000", `${state.family}/partitions.bin (${fam.partitionLabel})`]);
       rows.push(["0xE000", `${state.family}/boot_app0.bin (auto)`]);
       rows.push(["0x10000", `${fileName} (tuo firmware)`]);
     } else {
-      rows.push(["0x0000", `${fileName} (immagine completa)`]);
+      rows.push([baseHex, `${fileName} (immagine completa)`]);
     }
   } else {
     const plan = getCurrentMultiFilePlan();
@@ -251,7 +299,7 @@ function updatePartsPreview() {
       if (plan.ready) {
         setMultifileStatus(
           "File unico pronto",
-          `${state.mergedFile.name} verrà scritto direttamente all'offset 0x0.`,
+          `${state.mergedFile.name} verrà scritto direttamente all'indirizzo base ${plan.items[0].offsetHex}.`,
           "ok"
         );
       } else {
@@ -436,7 +484,7 @@ function resetMultifileState() {
   el.manifestDropLabel.innerHTML =
     'Trascina qui <code>manifest.json</code> e i relativi <code>.bin</code> (oppure clicca)';
   el.mergedFileLabel.innerHTML =
-    'Trascina o seleziona <code>firmware_merged.bin</code> (offset <code>0x0</code>)...';
+    'Trascina o seleziona <code>firmware_merged.bin</code> (offset base chip)...';
 
   renderManualSlots();
   updateUIState();
@@ -562,12 +610,11 @@ async function buildFileArray() {
     return items;
   }
 
-  // Existing standard modes (base & single-file custom) preserved unchanged
+  // Standard modes (base & single-file custom with automatic *_merged.bin detection)
   const fam = FAMILIES[state.family];
   const fileArray = [];
-  const includeSystemParts = state.fwMode === "base" || el.chkIncludeBaseParts.checked;
 
-  if (includeSystemParts) {
+  if (state.fwMode === "base") {
     logger.writeLine(
       `Caricamento componenti di sistema [${fam.label}] (bootloader @ ${fam.bootloaderHex}, partitions, boot_app0)...`
     );
@@ -586,29 +633,50 @@ async function buildFileArray() {
       address: 0xe000,
       data: await fetchBinaryUint8(`${fam.dir}/boot_app0.bin`),
     });
-  }
-
-  if (state.fwMode === "base") {
     logger.writeLine(`Caricamento Firmware Base OTA [${fam.label}]...`);
     fileArray.push({
       label: `${state.family}/firmware.bin`,
       address: 0x10000,
       data: await fetchBinaryUint8(`${fam.dir}/firmware.bin`),
     });
-  } else {
-    if (!state.customFile) {
-      throw new Error("Nessun file .bin personalizzato selezionato.");
-    }
+    return fileArray;
+  }
+
+  const customPlan = resolveCustomSingleFilePlan({
+    file: state.customFile,
+    familyKey: state.family,
+    includeBaseParts: el.chkIncludeBaseParts.checked,
+    isFullImage: el.chkFullImage.checked,
+  });
+  if (!customPlan.ready) {
+    throw new Error(customPlan.errors.join(" "));
+  }
+
+  if (customPlan.isMerged) {
     logger.writeLine(
-      `Lettura file locale: ${state.customFile.name} (${state.customFile.size} byte)...`
+      `Modalità immagine completa (${customPlan.autoDetectedMerged ? "rilevato *_merged.bin" : "opzione utente"}) -> ${fam.label} @ ${customPlan.items[0].offsetHex}, senza bootloader/partizioni generiche.`
     );
-    const buffer = await state.customFile.arrayBuffer();
-    const targetAddr = el.chkIncludeBaseParts.checked ? 0x10000 : 0x0000;
-    fileArray.push({
-      label: state.customFile.name,
-      address: targetAddr,
-      data: new Uint8Array(buffer),
-    });
+  }
+
+  for (const item of customPlan.items) {
+    if (item.url) {
+      logger.writeLine(`Caricamento ${item.label} -> ${item.offsetHex}...`);
+      fileArray.push({
+        label: item.label,
+        address: item.address,
+        data: await fetchBinaryUint8(item.url),
+      });
+    } else {
+      logger.writeLine(
+        `Lettura file locale: ${item.label} (${item.file.size} byte) -> ${item.offsetHex}`
+      );
+      const buffer = await item.file.arrayBuffer();
+      fileArray.push({
+        label: item.label,
+        address: item.address,
+        data: new Uint8Array(buffer),
+      });
+    }
   }
 
   return fileArray;
@@ -698,6 +766,10 @@ document.addEventListener("DOMContentLoaded", () => {
   el.familySelect.addEventListener("change", (event) => {
     state.family = event.target.value;
     syncManualBootloaderOffset();
+    if (state.mergedFile) {
+      const baseHex = formatOffsetHex(getMergedBaseAddress(state.family));
+      el.mergedFileLabel.textContent = `Merged pronto: ${state.mergedFile.name} (${Math.round(state.mergedFile.size / 1024)} KB @ ${baseHex})`;
+    }
     if (state.manifest) {
       const selection = selectManifestBuild(state.manifest, state.family);
       state.manifestBuildIndex = selection.buildIndex;
@@ -713,9 +785,28 @@ document.addEventListener("DOMContentLoaded", () => {
   el.customBinInput.addEventListener("change", (event) => {
     const file = event.target.files?.[0] || null;
     state.customFile = file;
+    if (file && isMergedBinaryFilename(file.name)) {
+      el.chkFullImage.checked = true;
+      el.chkIncludeBaseParts.checked = false;
+      el.rowIncludeBaseParts.hidden = true;
+      logger.writeLine(
+        `[AUTO] Rilevato file merged "${file.name}": modalità immagine completa attivata (offset base ${formatOffsetHex(getMergedBaseAddress(state.family))}).`
+      );
+    } else if (file && !el.chkFullImage.checked) {
+      el.rowIncludeBaseParts.hidden = false;
+    }
     el.customFileLabel.textContent = file
       ? `File pronto: ${file.name} (${Math.round(file.size / 1024)} KB)`
-      : "Seleziona un file .bin dal PC...";
+      : "Seleziona un file .bin o *_merged.bin dal PC...";
+    updateUIState();
+  });
+
+  el.chkFullImage.addEventListener("change", () => {
+    const isFull = el.chkFullImage.checked;
+    el.rowIncludeBaseParts.hidden = isFull;
+    if (isFull) {
+      el.chkIncludeBaseParts.checked = false;
+    }
     updateUIState();
   });
 
@@ -731,9 +822,10 @@ document.addEventListener("DOMContentLoaded", () => {
   el.mergedBinInput.addEventListener("change", (event) => {
     const file = event.target.files?.[0] || null;
     state.mergedFile = file;
+    const baseHex = formatOffsetHex(getMergedBaseAddress(state.family));
     el.mergedFileLabel.textContent = file
-      ? `Merged pronto: ${file.name} (${Math.round(file.size / 1024)} KB @ 0x0)`
-      : "Trascina o seleziona firmware_merged.bin (offset 0x0)...";
+      ? `Merged pronto: ${file.name} (${Math.round(file.size / 1024)} KB @ ${baseHex})`
+      : "Trascina o seleziona firmware_merged.bin (offset base chip)...";
     updateUIState();
   });
 
@@ -753,7 +845,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const binFile = Array.from(files).find((f) => f.name.toLowerCase().endsWith(".bin"));
     if (binFile) {
       state.mergedFile = binFile;
-      el.mergedFileLabel.textContent = `Merged pronto: ${binFile.name} (${Math.round(binFile.size / 1024)} KB @ 0x0)`;
+      const baseHex = formatOffsetHex(getMergedBaseAddress(state.family));
+      el.mergedFileLabel.textContent = `Merged pronto: ${binFile.name} (${Math.round(binFile.size / 1024)} KB @ ${baseHex})`;
       updateUIState();
     }
   });

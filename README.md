@@ -58,11 +58,13 @@ Il sito web nella root del repository utilizza **`esptool-js`** (Web Serial API)
 1. **Dispositivo:** collega l'ESP32-S3 via USB e clicca **Seleziona Dispositivo USB** (se necessario usa `BOOT` + `RESET`).
 2. **Firmware:** scegli tra:
    - **Firmware Base OTA** (pronto all'uso: stampa saluto + IP su seriale, avvia AP `ESP-Setup` e portale OTA su `192.168.4.1`).
-   - **Carica tuo `.bin` (modalità standard a file singolo):** seleziona un qualsiasi `firmware.bin` compilato sul tuo PC; con la spunta attiva il flasher aggiunge automaticamente `bootloader.bin` (`0x1000` su ESP32/S2, `0x0000` su S3/C3), `partitions.bin` (`0x8000`) e `boot_app0.bin` (`0xE000`) per eseguire il primo flash completo da zero.
+   - **Carica tuo `.bin` (modalità standard a file singolo):**
+     - Per un normale `firmware.bin`, con la spunta attiva il flasher aggiunge automaticamente `bootloader.bin` (`0x1000` su ESP32/S2, `0x0000` su S3/C3), `partitions.bin` (`0x8000`) e `boot_app0.bin` (`0xE000`) e scrive l'app a `0x10000`.
+     - **Rilevamento automatico `*_merged.bin`:** se il file termina con `_merged.bin` (oppure se spunti **"Immagine completa (bootloader + partizioni inclusi)"**), viene scritto direttamente all'indirizzo base del chip (**`0x0`** per `ESP32-S3`/`ESP32-C3`, **`0x1000`** per `ESP32`/`ESP32-S2`) **senza** iniettare bootloader o tabelle partizioni generiche.
    - **Multi-File / Manifest (Flash Completo senza sostituzioni interne):**
      - Trascina o seleziona un **`manifest.json`** (formato ESP Web Tools) insieme ai relativi `.bin` referenziati (con selezione automatica della build in base al chip rilevato o manuale se multi-build).
-     - Oppure carica manualmente i singoli file negli slot dedicati con **offset configurabili** (`bootloader.bin` @ `0x0` o `0x1000`, `partitions.bin` @ `0x8000`, `boot_app0.bin` @ `0xE000`, `firmware.bin` @ `0x10000`) senza alcuna sostituzione con file generati internamente.
-     - Spunta opzionale **"File unico completo (merged bin da 0x0)"** per caricare direttamente un file `firmware_merged.bin` all'offset `0x0`.
+     - Oppure carica manualmente i singoli file negli slot dedicati con **offset configurabili** (`bootloader.bin` @ `0x0` o `0x1000`, `partitions.bin` @ `0x8000`, `boot_app0.bin` @ `0xE000`, `firmware.bin` @ `0x10000`) così da preservare il layout OTA nativo del firmware senza alcuna sostituzione interna.
+     - Spunta opzionale **"File unico completo"** per caricare direttamente un file `*_merged.bin` all'indirizzo base del chip (`0x0` su S3/C3, `0x1000` su ESP32/S2).
 3. **Flash:** scegli se eseguire l'erase completo della memoria (`eraseAll`) e clicca **Flash Firmware**.
 
 Per attivarlo su GitHub Pages:

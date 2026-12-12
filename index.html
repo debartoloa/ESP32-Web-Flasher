@@ -18,7 +18,7 @@
       </div>
       <div class="badges">
         <span class="badge badge-primary">ESP32 / S3 / C3 / S2</span>
-        <span class="badge badge-neutral">v1.3.0</span>
+        <span class="badge badge-neutral">v1.4.0</span>
         <span class="badge" id="serial-badge">Verifica Web Serial...</span>
       </div>
       <h1>ESP32 OTA Web Flasher</h1>
@@ -109,9 +109,13 @@
         <div id="panel-custom" class="fw-panel" hidden>
           <label class="file-drop" for="custom-bin-input">
             <input type="file" id="custom-bin-input" accept=".bin">
-            <span id="custom-file-label">Seleziona un file <code>.bin</code> dal PC...</span>
+            <span id="custom-file-label">Seleziona un file <code>.bin</code> o <code>*_merged.bin</code> dal PC...</span>
           </label>
           <label class="checkbox-row">
+            <input type="checkbox" id="chk-full-image">
+            <span><strong>Immagine completa</strong> (bootloader + partizioni inclusi, offset base chip)</span>
+          </label>
+          <label class="checkbox-row" id="row-include-base-parts">
             <input type="checkbox" id="chk-include-base-parts" checked>
             <span>Aggiungi automaticamente <code>bootloader.bin</code>, <code>partitions.bin</code> e <code>boot_app0.bin</code> per primo flash (offset <code>0x10000</code>)</span>
           </label>
@@ -124,13 +128,13 @@
         <div id="panel-multifile" class="fw-panel" hidden>
           <label class="checkbox-row">
             <input type="checkbox" id="chk-merged-bin">
-            <span><strong>File unico completo</strong> (merged bin da <code>0x0</code>, es. <code>firmware_merged.bin</code>)</span>
+            <span><strong>File unico completo</strong> (immagine completa / <code>*_merged.bin</code> all'offset base del chip)</span>
           </label>
 
           <div id="merged-bin-section" class="sub-panel" hidden>
             <label class="file-drop" id="merged-drop-zone" for="merged-bin-input">
               <input type="file" id="merged-bin-input" accept=".bin">
-              <span id="merged-file-label">Trascina o seleziona <code>firmware_merged.bin</code> (offset <code>0x0</code>)...</span>
+              <span id="merged-file-label">Trascina o seleziona <code>firmware_merged.bin</code> (offset base chip)...</span>
             </label>
           </div>
 

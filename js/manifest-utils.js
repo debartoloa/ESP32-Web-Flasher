@@ -93,6 +93,93 @@ export function getBasename(filePath) {
   return idx >= 0 ? normalized.slice(idx + 1) : normalized;
 }
 
+export function isMergedBinaryFilename(filename) {
+  return getBasename(filename).trim().toLowerCase().endsWith("_merged.bin");
+}
+
+export function getMergedBaseAddress(familyKey = "esp32s3") {
+  const fam = FAMILIES[familyKey];
+  if (fam && Number.isInteger(fam.bootloaderAddress)) {
+    return fam.bootloaderAddress;
+  }
+  return 0x0;
+}
+
+export function resolveCustomSingleFilePlan({
+  file = null,
+  familyKey = "esp32s3",
+  includeBaseParts = true,
+  isFullImage = false,
+}) {
+  if (!file) {
+    return { ready: false, items: [], isMerged: false, autoDetectedMerged: false, errors: ["Nessun file .bin personalizzato selezionato."] };
+  }
+
+  const fam = FAMILIES[familyKey] || FAMILIES.esp32s3;
+  const autoDetectedMerged = isMergedBinaryFilename(file.name);
+  const useMerged = autoDetectedMerged || isFullImage || !includeBaseParts;
+
+  if (useMerged) {
+    const address = getMergedBaseAddress(familyKey);
+    const offsetHex = formatOffsetHex(address);
+    return {
+      ready: true,
+      isMerged: true,
+      autoDetectedMerged,
+      errors: [],
+      items: [
+        {
+          label: file.name,
+          address,
+          offsetHex,
+          source: autoDetectedMerged ? "merged-auto" : "merged",
+          file,
+        },
+      ],
+    };
+  }
+
+  return {
+    ready: true,
+    isMerged: false,
+    autoDetectedMerged: false,
+    errors: [],
+    items: [
+      {
+        label: `${familyKey}/bootloader.bin`,
+        address: fam.bootloaderAddress,
+        offsetHex: fam.bootloaderHex,
+        source: "auto",
+        url: `${fam.dir}/bootloader.bin`,
+        file: null,
+      },
+      {
+        label: `${familyKey}/partitions.bin`,
+        address: 0x8000,
+        offsetHex: "0x8000",
+        source: "auto",
+        url: `${fam.dir}/partitions.bin`,
+        file: null,
+      },
+      {
+        label: `${familyKey}/boot_app0.bin`,
+        address: 0xe000,
+        offsetHex: "0xE000",
+        source: "auto",
+        url: `${fam.dir}/boot_app0.bin`,
+        file: null,
+      },
+      {
+        label: file.name,
+        address: 0x10000,
+        offsetHex: "0x10000",
+        source: "custom",
+        file,
+      },
+    ],
+  };
+}
+
 export function getDefaultMultiFileSlots(familyKey = "esp32s3") {
   const fam = FAMILIES[familyKey] || FAMILIES.esp32s3;
   return [
@@ -270,6 +357,7 @@ export function validateNoDuplicateOffsets(items) {
 export function resolveMultiFilePlan({
   mergedEnabled = false,
   mergedFile = null,
+  familyKey = "esp32s3",
   manifestBuild = null,
   manifestFiles = [],
   manualSlots = [],
@@ -281,14 +369,16 @@ export function resolveMultiFilePlan({
       errors.push("Seleziona un file unico completo (es. firmware_merged.bin).");
       return { ready: false, items: [], errors, sourceType: "merged" };
     }
+    const address = getMergedBaseAddress(familyKey);
+    const offsetHex = formatOffsetHex(address);
     return {
       ready: true,
       sourceType: "merged",
       items: [
         {
           label: mergedFile.name,
-          address: 0x0,
-          offsetHex: "0x0",
+          address,
+          offsetHex,
           source: "merged",
           file: mergedFile,
         },

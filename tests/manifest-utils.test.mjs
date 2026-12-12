@@ -10,9 +10,12 @@ import {
   formatOffsetHex,
   parseOffset,
   getDefaultMultiFileSlots,
+  getMergedBaseAddress,
+  isMergedBinaryFilename,
   parseEspWebToolsManifest,
   selectManifestBuild,
   matchFilesToManifestParts,
+  resolveCustomSingleFilePlan,
   resolveMultiFilePlan,
 } from "../js/manifest-utils.js";
 
@@ -126,23 +129,92 @@ test("matchFilesToManifestParts matches relative path first then basename", () =
   assert.equal(result.unmatchedFiles[0].name, "extra.bin");
 });
 
-test("resolveMultiFilePlan supports merged binary directly at 0x0", () => {
+test("resolveMultiFilePlan supports merged binary at chip base offset", () => {
   const mergedFile = makeFakeFile("firmware_merged.bin", 1200000);
-  const plan = resolveMultiFilePlan({
+
+  const s3Plan = resolveMultiFilePlan({
     mergedEnabled: true,
     mergedFile,
+    familyKey: "esp32s3",
   });
+  assert.equal(s3Plan.ready, true);
+  assert.equal(s3Plan.sourceType, "merged");
+  assert.equal(s3Plan.items.length, 1);
+  assert.equal(s3Plan.items[0].address, 0x0);
+  assert.equal(s3Plan.items[0].offsetHex, "0x0");
+  assert.equal(s3Plan.items[0].file, mergedFile);
 
-  assert.equal(plan.ready, true);
-  assert.equal(plan.sourceType, "merged");
-  assert.equal(plan.items.length, 1);
-  assert.equal(plan.items[0].address, 0);
-  assert.equal(plan.items[0].offsetHex, "0x0");
-  assert.equal(plan.items[0].file, mergedFile);
+  const c3Plan = resolveMultiFilePlan({
+    mergedEnabled: true,
+    mergedFile,
+    familyKey: "esp32c3",
+  });
+  assert.equal(c3Plan.items[0].address, 0x0);
+
+  const classicPlan = resolveMultiFilePlan({
+    mergedEnabled: true,
+    mergedFile,
+    familyKey: "esp32",
+  });
+  assert.equal(classicPlan.items[0].address, 0x1000);
+  assert.equal(classicPlan.items[0].offsetHex, "0x1000");
 
   const missingMerged = resolveMultiFilePlan({ mergedEnabled: true, mergedFile: null });
   assert.equal(missingMerged.ready, false);
   assert.equal(missingMerged.errors.length, 1);
+});
+
+test("isMergedBinaryFilename and resolveCustomSingleFilePlan avoid generic injection", () => {
+  assert.equal(isMergedBinaryFilename("firmware_merged.bin"), true);
+  assert.equal(isMergedBinaryFilename("APP_MERGED.BIN"), true);
+  assert.equal(isMergedBinaryFilename("path/to/chronoring_merged.bin"), true);
+  assert.equal(isMergedBinaryFilename("firmware.bin"), false);
+  assert.equal(getMergedBaseAddress("esp32"), 0x1000);
+  assert.equal(getMergedBaseAddress("esp32s2"), 0x1000);
+  assert.equal(getMergedBaseAddress("esp32s3"), 0x0);
+  assert.equal(getMergedBaseAddress("esp32c3"), 0x0);
+
+  const mergedClassic = resolveCustomSingleFilePlan({
+    file: makeFakeFile("project_merged.bin"),
+    familyKey: "esp32",
+    includeBaseParts: true,
+    isFullImage: false,
+  });
+  assert.equal(mergedClassic.isMerged, true);
+  assert.equal(mergedClassic.autoDetectedMerged, true);
+  assert.equal(mergedClassic.items.length, 1);
+  assert.equal(mergedClassic.items[0].address, 0x1000);
+  assert.equal(mergedClassic.items[0].offsetHex, "0x1000");
+
+  const mergedS3 = resolveCustomSingleFilePlan({
+    file: makeFakeFile("project_merged.bin"),
+    familyKey: "esp32s3",
+    includeBaseParts: true,
+    isFullImage: false,
+  });
+  assert.equal(mergedS3.items.length, 1);
+  assert.equal(mergedS3.items[0].address, 0x0);
+
+  const fullFlag = resolveCustomSingleFilePlan({
+    file: makeFakeFile("custom_full.bin"),
+    familyKey: "esp32c3",
+    includeBaseParts: true,
+    isFullImage: true,
+  });
+  assert.equal(fullFlag.isMerged, true);
+  assert.equal(fullFlag.autoDetectedMerged, false);
+  assert.equal(fullFlag.items[0].address, 0x0);
+
+  const standardApp = resolveCustomSingleFilePlan({
+    file: makeFakeFile("firmware.bin"),
+    familyKey: "esp32",
+    includeBaseParts: true,
+    isFullImage: false,
+  });
+  assert.equal(standardApp.isMerged, false);
+  assert.equal(standardApp.items.length, 4);
+  assert.equal(standardApp.items[0].address, 0x1000);
+  assert.equal(standardApp.items[3].address, 0x10000);
 });
 
 test("resolveMultiFilePlan uses manifest files strictly without internal substitutions", () => {

@@ -2,6 +2,13 @@
 
 Tutte le modifiche rilevanti a questo progetto saranno documentate in questo file secondo il formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.4.0] - 2026-12-12
+
+### Added
+- Rilevamento automatico dei file `*_merged.bin` e nuova opzione **Immagine completa (bootloader + partizioni inclusi)** nella modalità `Carica tuo .bin`.
+- Scrittura dei file merged/completi all'indirizzo base corretto del chip (`0x0` per `ESP32-S3`/`ESP32-C3`, `0x1000` per `ESP32`/`ESP32-S2`) senza iniettare bootloader o tabelle partizioni generiche.
+- Nuove funzioni `isMergedBinaryFilename`, `getMergedBaseAddress` e `resolveCustomSingleFilePlan` in `js/manifest-utils.js` con test CLI dedicati in `tests/manifest-utils.test.mjs`.
+
 ## [1.3.0] - 2026-12-12
 
 ### Added
