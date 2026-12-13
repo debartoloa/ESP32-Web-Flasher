@@ -2,6 +2,14 @@
 
 Tutte le modifiche rilevanti a questo progetto saranno documentate in questo file secondo il formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.5.0] - 2026-12-13
+
+### Added
+- Supporto multilingua completo (**i18n**) in `js/i18n.js` per **Italiano (`it`)**, **Inglese (`en`, fallback)**, **Spagnolo (`es`)**, **Francese (`fr`)** e **Tedesco (`de`)**.
+- Rilevamento automatico lingua con priorità `localStorage` (`flasher_lang`) -> `navigator.languages` / `navigator.language` -> `en`, aggiornamento dinamico di `<html lang="...">`.
+- Selettore lingua compatto nell'header con icona globo e cambio istantaneo senza ricaricare la pagina su tutti gli elementi statici (`data-i18n*`) e dinamici (`t(key, params)`).
+- Nuova suite di test CLI `tests/i18n.test.mjs` per parità dizionari, priorità di rilevamento, interpolazione parametri e verifica di tutte le chiavi `data-i18n*` in `index.html`.
+
 ## [1.4.2] - 2026-12-13
 
 ### Fixed

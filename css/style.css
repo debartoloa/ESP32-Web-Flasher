@@ -58,8 +58,54 @@ code {
 }
 
 .hero {
+  position: relative;
   text-align: center;
   padding: 8px 12px 4px;
+}
+
+.lang-switcher {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.lang-switcher:hover,
+.lang-switcher:focus-within {
+  border-color: rgba(16, 185, 129, 0.55);
+  color: var(--text);
+}
+
+.lang-switcher svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.lang-switcher select {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  outline: none;
+  padding-right: 2px;
+}
+
+.lang-switcher select option {
+  background: var(--surface);
+  color: var(--text);
 }
 
 .logo-box {
@@ -788,6 +834,13 @@ h1 {
 
   .bottom-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .lang-switcher {
+    position: static;
+    margin: 0 auto 12px;
   }
 }
 

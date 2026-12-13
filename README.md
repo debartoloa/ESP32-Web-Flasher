@@ -21,8 +21,10 @@ OTA-ESP32/
 ├── css/style.css               # Stile Dark Mode responsive
 ├── js/
 │   ├── app.js                  # Logica Web Serial API (esptool-js), modalità standard e Multi-File
+│   ├── i18n.js                 # Dizionario multilingua (IT/EN/ES/FR/DE), auto-detection e helper t()
 │   └── manifest-utils.js       # Parser manifest.json ESP Web Tools, offset e pianificazione flash
 ├── tests/
+│   ├── i18n.test.mjs           # Test CLI per parità dizionari, detection lingua e binding HTML
 │   └── manifest-utils.test.mjs # Test CLI Node.js per manifest, offset, merged bin e binari repo
 ├── firmware/                   # Generata automaticamente da copy_firmware.py
 │   ├── esp32/                  # ESP32 classico (bootloader @ 0x1000)
@@ -74,12 +76,20 @@ Per attivarlo su GitHub Pages:
 
 ---
 
+## Supporto Multilingua (i18n)
+
+L'interfaccia Web Flasher supporta **5 lingue** (`IT`, `EN`, `ES`, `FR`, `DE`) tramite [js/i18n.js](js/i18n.js):
+- **Rilevamento automatico:** priorità a preferenza salvata in `localStorage` (`flasher_lang`), poi `navigator.languages` / `navigator.language`, con fallback predefinito su **Inglese (`en`)**.
+- **Selettore manuale nell'header:** cambio lingua istantaneo senza ricaricare la pagina, inclusi testi dinamici, badge di stato, riepiloghi offset e messaggi di errore.
+
+---
+
 ## Test CLI
 
-Esegui la suite di test automatici (Node.js 18+, zero dipendenze) per verificare il parser `manifest.json`, la validazione degli offset, la modalità `merged bin`, gli slot manuali e la presenza di tutti i binari per famiglia:
+Esegui la suite di test automatici (Node.js 18+, zero dipendenze) per verificare il parser `manifest.json`, la validazione degli offset, la modalità `merged bin`, la presenza di tutti i binari per famiglia e la parità completa delle traduzioni i18n:
 
 ```bash
-node --test tests/manifest-utils.test.mjs
+node --test tests/*.test.mjs
 ```
 
 ---

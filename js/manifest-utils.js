@@ -467,20 +467,25 @@ export function computeUiDisabledStates({
 }) {
   const autoDetectedMerged = Boolean(customFile && isMergedBinaryFilename(customFile.name));
   const customBasePartsDisabled = autoDetectedMerged || Boolean(isFullImage);
+  const customBasePartsReasonKey = customBasePartsDisabled ? "disabled.mergedNotNeeded" : "";
   const customBasePartsReason = customBasePartsDisabled
     ? "Non necessario con merged.bin"
     : "";
 
   let flashSectionDisabled = false;
+  let flashSectionReasonKey = "";
   let flashSectionReason = "";
   if (isFlashing) {
     flashSectionDisabled = true;
+    flashSectionReasonKey = "disabled.flashing";
     flashSectionReason = "Scrittura in corso...";
   } else if (!hasDevice) {
     flashSectionDisabled = true;
+    flashSectionReasonKey = "disabled.connectFirst";
     flashSectionReason = "Connetti prima un ESP32 via USB (Step 1)";
   } else if (!hasFirmware) {
     flashSectionDisabled = true;
+    flashSectionReasonKey = "disabled.selectFirmware";
     flashSectionReason = "Seleziona prima un firmware valido (Step 2)";
   }
 
@@ -488,10 +493,12 @@ export function computeUiDisabledStates({
     customBaseParts: {
       disabled: customBasePartsDisabled,
       reason: customBasePartsReason,
+      reasonKey: customBasePartsReasonKey,
     },
     flashSection: {
       disabled: flashSectionDisabled,
       reason: flashSectionReason,
+      reasonKey: flashSectionReasonKey,
     },
   };
 }

@@ -1,5 +1,11 @@
 import { Transport, ESPLoader } from "https://unpkg.com/esptool-js/bundle.js";
 import {
+  detectInitialLanguage,
+  setLanguage,
+  t,
+  applyI18nToDom,
+} from "./i18n.js";
+import {
   FAMILIES,
   computeUiDisabledStates,
   detectFamilyFromChip,
@@ -29,9 +35,13 @@ const state = {
   manifestError: null,
   manualSlots: getDefaultMultiFileSlots("esp32s3"),
   isFlashing: false,
+  serialSupported: false,
+  isConnecting: false,
+  terminalUntouched: true,
 };
 
 const el = {
+  langSelect: document.getElementById("lang-select"),
   serialBadge: document.getElementById("serial-badge"),
   unsupportedBanner: document.getElementById("unsupported-banner"),
   card1: document.getElementById("card-step-1"),
@@ -85,17 +95,28 @@ const el = {
 
 const logger = {
   clean() {
+    state.terminalUntouched = false;
     el.terminal.textContent = "";
   },
   writeLine(data) {
+    state.terminalUntouched = false;
     el.terminal.textContent += `${data}\n`;
     el.terminal.scrollTop = el.terminal.scrollHeight;
   },
   write(data) {
+    state.terminalUntouched = false;
     el.terminal.textContent += data;
     el.terminal.scrollTop = el.terminal.scrollHeight;
   },
 };
+
+function getFamilyLabel(familyKey) {
+  return t(`family.${familyKey}`, {}, null) || FAMILIES[familyKey]?.label || familyKey;
+}
+
+function getPartitionLabel(familyKey) {
+  return t(`partition.${familyKey}`, {}, null) || FAMILIES[familyKey]?.partitionLabel || "";
+}
 
 function escapeHtml(text) {
   return String(text || "")
@@ -133,7 +154,7 @@ function getCurrentCustomPlan() {
 async function fetchBinaryUint8(url) {
   const response = await fetch(url);
   if (!response.ok) {
-    throw new Error(`Impossibile scaricare ${url} (HTTP ${response.status})`);
+    throw new Error(t("err.downloadFailed", { url, status: response.status }));
   }
   const buffer = await response.arrayBuffer();
   return new Uint8Array(buffer);
@@ -150,6 +171,46 @@ function setMemoryMapSummary(title, detail, variant = "ok") {
   }
 }
 
+function syncFamilySelectLabels() {
+  Array.from(el.familySelect.options).forEach((opt) => {
+    const key = opt.value;
+    const fam = FAMILIES[key];
+    if (fam) {
+      opt.textContent = t("family.optionFormat", {
+        label: getFamilyLabel(key),
+        offset: fam.bootloaderHex,
+      });
+    }
+  });
+}
+
+function syncDeviceAndSerialBadges() {
+  if (state.serialSupported) {
+    el.serialBadge.textContent = t("serial.supported");
+    el.serialBadge.classList.add("badge-ok");
+    el.serialBadge.classList.remove("badge-warn");
+    el.unsupportedBanner.hidden = true;
+    el.btnConnect.disabled = state.isConnecting;
+  } else {
+    el.serialBadge.textContent = t("serial.unsupported");
+    el.serialBadge.classList.add("badge-warn");
+    el.serialBadge.classList.remove("badge-ok");
+    el.unsupportedBanner.hidden = false;
+    el.btnConnect.disabled = true;
+  }
+
+  if (state.chipName && state.esploader) {
+    el.deviceStatus.textContent = t("step1.connected", { chip: state.chipName });
+    el.deviceStatus.classList.add("connected");
+  } else if (state.isConnecting) {
+    el.deviceStatus.textContent = t("step1.connecting");
+    el.deviceStatus.classList.remove("connected");
+  } else {
+    el.deviceStatus.textContent = t("step1.noDevice");
+    el.deviceStatus.classList.remove("connected");
+  }
+}
+
 function syncCustomBinaryTypeUI() {
   const isMerged = state.customBinType === "merged";
   const baseHex = formatOffsetHex(getMergedBaseAddress(state.family));
@@ -161,12 +222,25 @@ function syncCustomBinaryTypeUI() {
   el.mergedRadioSub.textContent = `merged.bin @ ${baseHex}`;
 
   if (state.customFile) {
-    el.customFileLabel.textContent = `File pronto: ${state.customFile.name} (${Math.round(state.customFile.size / 1024)} KB)`;
+    el.customFileLabel.textContent = t("step2.fileReady", {
+      name: state.customFile.name,
+      sizeKB: Math.round(state.customFile.size / 1024),
+    });
   } else if (isMerged) {
-    el.customFileLabel.innerHTML = `Trascina o seleziona <code>firmware_merged.bin</code> (@ <code>${baseHex}</code>)...`;
+    el.customFileLabel.innerHTML = t("step2.dropMergedHtml", { offset: escapeHtml(baseHex) });
   } else {
-    el.customFileLabel.innerHTML =
-      'Trascina o seleziona <code>firmware.bin</code> (@ <code>0x10000</code>)...';
+    el.customFileLabel.innerHTML = t("step2.dropAppHtml");
+  }
+}
+
+function syncManifestDropLabel() {
+  if (state.manifest) {
+    el.manifestDropLabel.textContent = t("step2.manifestLoaded", {
+      name: state.manifest.name,
+      count: state.manifest.builds.length,
+    });
+  } else {
+    el.manifestDropLabel.innerHTML = t("step2.manifestDropHtml");
   }
 }
 
@@ -180,7 +254,7 @@ function renderManualSlots() {
     offsetInput.type = "text";
     offsetInput.className = "slot-offset";
     offsetInput.value = slot.offsetText;
-    offsetInput.title = "Offset flash (es. 0x0, 0x1000, 0x8000, 0xE000, 0x10000)";
+    offsetInput.title = t("step2.slotOffsetTitle");
     offsetInput.addEventListener("input", (event) => {
       slot.offsetText = event.target.value;
       slot.offsetEdited = true;
@@ -189,7 +263,9 @@ function renderManualSlots() {
 
     const fileLabel = document.createElement("label");
     fileLabel.className = `slot-file-btn${slot.file ? " has-file" : ""}`;
-    fileLabel.title = slot.file ? slot.file.name : `Seleziona ${slot.label}`;
+    fileLabel.title = slot.file
+      ? slot.file.name
+      : t("step2.slotSelectTitle", { label: slot.label });
     const fileInput = document.createElement("input");
     fileInput.type = "file";
     fileInput.accept = ".bin";
@@ -201,8 +277,7 @@ function renderManualSlots() {
         state.manifestFiles = [];
         state.manifestError = null;
         el.manifestBuildWrap.hidden = true;
-        el.manifestDropLabel.innerHTML =
-          'Trascina qui <code>manifest.json</code> e i relativi <code>.bin</code> (oppure clicca)';
+        syncManifestDropLabel();
       }
       renderManualSlots();
       updateUIState();
@@ -220,7 +295,7 @@ function renderManualSlots() {
     clearBtn.type = "button";
     clearBtn.className = "slot-clear-btn";
     clearBtn.textContent = "×";
-    clearBtn.title = "Rimuovi file";
+    clearBtn.title = t("step2.slotClearTitle");
     clearBtn.hidden = !slot.file;
     clearBtn.addEventListener("click", () => {
       slot.file = null;
@@ -237,87 +312,93 @@ function renderManualSlots() {
 
 function updatePartsPreview() {
   const fam = FAMILIES[state.family];
+  const famLabel = getFamilyLabel(state.family);
+  const partLabel = getPartitionLabel(state.family);
   const baseHex = formatOffsetHex(getMergedBaseAddress(state.family));
 
-  el.targetFamilyLabel.textContent = fam.label;
-  el.baseFwTitle.textContent = `${fam.label} Base + Web OTA (v1.0.0)`;
-  el.basePartsMeta.textContent = `${fam.partitionLabel} · Bootloader ${fam.bootloaderHex}`;
+  el.targetFamilyLabel.textContent = famLabel;
+  el.baseFwTitle.textContent = t("step2.baseTitle", { family: famLabel });
+  el.basePartsMeta.textContent = t("step2.basePartsMeta", {
+    partition: partLabel,
+    offset: fam.bootloaderHex,
+  });
 
   syncCustomBinaryTypeUI();
+  syncManifestDropLabel();
 
   const rows = [];
 
   if (state.fwMode === "base") {
-    rows.push([fam.bootloaderHex, `${state.family}/bootloader.bin (auto)`]);
-    rows.push(["0x8000", `${state.family}/partitions.bin (${fam.partitionLabel})`]);
-    rows.push(["0xE000", `${state.family}/boot_app0.bin (auto)`]);
-    rows.push(["0x10000", `${state.family}/firmware.bin (Base OTA)`]);
+    rows.push([fam.bootloaderHex, `${state.family}/bootloader.bin (${t("preview.tagAuto")})`]);
+    rows.push(["0x8000", `${state.family}/partitions.bin (${partLabel})`]);
+    rows.push(["0xE000", `${state.family}/boot_app0.bin (${t("preview.tagAuto")})`]);
+    rows.push(["0x10000", `${state.family}/firmware.bin (${t("preview.tagBaseOta")})`]);
 
     setMemoryMapSummary(
-      `${fam.label} — ${fam.partitionLabel}`,
-      `Bootloader ${fam.bootloaderHex} · Partitions 0x8000 · boot_app0 0xE000 · App 0x10000`,
+      `${famLabel} — ${partLabel}`,
+      t("map.baseDetail", { bootloader: fam.bootloaderHex }),
       "ok"
     );
   } else if (state.fwMode === "custom") {
-    const fileName = state.customFile ? state.customFile.name : "Seleziona file .bin...";
+    const fileName = state.customFile ? state.customFile.name : t("preview.selectFile");
     const customPlan = state.customFile ? getCurrentCustomPlan() : null;
 
     if (customPlan) {
       for (const item of customPlan.items) {
         const tag =
           item.source === "auto"
-            ? "auto"
+            ? t("preview.tagAuto")
             : item.source === "merged-auto"
-              ? "merged auto"
+              ? t("preview.tagMergedAuto")
               : item.source === "merged"
-                ? "immagine completa"
-                : "tuo firmware";
+                ? t("preview.tagFullImage")
+                : t("preview.tagCustomFw");
         rows.push([item.offsetHex, `${item.label} (${tag})`]);
       }
 
       if (customPlan.isMerged) {
         setMemoryMapSummary(
           customPlan.autoDetectedMerged
-            ? `${fam.label} — Rilevato file *_merged.bin`
-            : `${fam.label} — Immagine completa`,
-          `Scrittura diretta all'indirizzo base ${customPlan.items[0].offsetHex} senza bootloader o partizioni generiche.`,
+            ? t("map.mergedAutoTitle", { family: famLabel })
+            : t("map.mergedTitle", { family: famLabel }),
+          t("map.mergedDetail", { offset: customPlan.items[0].offsetHex }),
           "ok"
         );
       } else if (el.chkIncludeBaseParts.checked) {
         setMemoryMapSummary(
-          `${fam.label} — ${fam.partitionLabel}`,
-          `Bootloader ${fam.bootloaderHex} · Partitions 0x8000 · boot_app0 0xE000 · App 0x10000`,
+          `${famLabel} — ${partLabel}`,
+          t("map.baseDetail", { bootloader: fam.bootloaderHex }),
           "ok"
         );
       } else {
         setMemoryMapSummary(
-          `${fam.label} — Immagine completa`,
-          `Scrittura diretta all'indirizzo base ${baseHex} senza sostituzioni interne.`,
+          t("map.mergedTitle", { family: famLabel }),
+          t("map.mergedDetail", { offset: baseHex }),
           "ok"
         );
       }
     } else if (state.customBinType === "merged") {
-      rows.push([baseHex, `${fileName} (immagine completa)`]);
+      rows.push([baseHex, `${fileName} (${t("preview.tagFullImage")})`]);
       setMemoryMapSummary(
-        `${fam.label} — Immagine completa (merged.bin)`,
-        `Seleziona il file unico: verrà scritto all'indirizzo base ${baseHex} senza sostituzioni interne.`,
+        t("map.mergedWaitingTitle", { family: famLabel }),
+        t("map.mergedWaitingDetail", { offset: baseHex }),
         "muted"
       );
     } else if (el.chkIncludeBaseParts.checked) {
-      rows.push([fam.bootloaderHex, `${state.family}/bootloader.bin (auto)`]);
-      rows.push(["0x8000", `${state.family}/partitions.bin (${fam.partitionLabel})`]);
-      rows.push(["0xE000", `${state.family}/boot_app0.bin (auto)`]);
-      rows.push(["0x10000", `${fileName} (tuo firmware)`]);
+      rows.push([fam.bootloaderHex, `${state.family}/bootloader.bin (${t("preview.tagAuto")})`]);
+      rows.push(["0x8000", `${state.family}/partitions.bin (${partLabel})`]);
+      rows.push(["0xE000", `${state.family}/boot_app0.bin (${t("preview.tagAuto")})`]);
+      rows.push(["0x10000", `${fileName} (${t("preview.tagCustomFw")})`]);
       setMemoryMapSummary(
-        `${fam.label} — ${fam.partitionLabel}`,
-        `Bootloader ${fam.bootloaderHex} · Partitions 0x8000 · boot_app0 0xE000 · App 0x10000`,
+        `${famLabel} — ${partLabel}`,
+        t("map.baseDetail", { bootloader: fam.bootloaderHex }),
         "muted"
       );
     } else {
-      rows.push([baseHex, `${fileName} (immagine completa)`]);
+      rows.push([baseHex, `${fileName} (${t("preview.tagFullImage")})`]);
       setMemoryMapSummary(
-        `${fam.label} — Solo file selezionato`,
-        `Seleziona un file: verrà scritto all'indirizzo base ${baseHex} senza componenti aggiuntivi.`,
+        t("map.onlyFileTitle", { family: famLabel }),
+        t("map.onlyFileDetail", { offset: baseHex }),
         "muted"
       );
     }
@@ -328,46 +409,42 @@ function updatePartsPreview() {
         const tag =
           item.source === "manifest"
             ? item.file
-              ? "manifest"
-              : "MANCANTE"
-            : "manuale";
+              ? t("preview.tagManifest")
+              : t("preview.tagMissing")
+            : t("preview.tagManual");
         rows.push([item.offsetHex, `${item.label} (${tag})`]);
       }
     } else {
-      rows.push(["—", "Nessun file selezionato in Multi-File / Manifest"]);
+      rows.push(["—", t("preview.empty")]);
     }
 
     if (state.manifestError) {
-      setMemoryMapSummary("Errore manifest.json", state.manifestError, "error");
+      setMemoryMapSummary(t("map.manifestErrorTitle"), state.manifestError, "error");
     } else if (state.manifest) {
       const build = getActiveManifestBuild();
       if (plan.ready) {
         setMemoryMapSummary(
-          `Manifest pronto (${build.chipFamily})`,
-          `${plan.items.length} file abbinati. Nessuna sostituzione con bootloader/partizioni interne.`,
+          t("map.manifestReadyTitle", { chip: build.chipFamily }),
+          t("map.manifestReadyDetail", { count: plan.items.length }),
           "ok"
         );
       } else {
         setMemoryMapSummary(
-          `Manifest caricato (${build.chipFamily})`,
+          t("map.manifestLoadedTitle", { chip: build.chipFamily }),
           plan.errors.join(" "),
           "error"
         );
       }
     } else if (plan.ready) {
       setMemoryMapSummary(
-        "File manuali pronti",
-        `${plan.items.length} partizioni configurate. Verranno scritte senza sostituzioni interne.`,
+        t("map.manualReadyTitle"),
+        t("map.manualReadyDetail", { count: plan.items.length }),
         "ok"
       );
     } else if (state.manualSlots.some((s) => Boolean(s.file))) {
-      setMemoryMapSummary("Configurazione non valida", plan.errors.join(" "), "error");
+      setMemoryMapSummary(t("map.manualInvalidTitle"), plan.errors.join(" "), "error");
     } else {
-      setMemoryMapSummary(
-        "Modalità diretta (nessuna sostituzione interna)",
-        "Carica un manifest.json (ESP Web Tools) oppure assegna i singoli file binari negli slot manuali.",
-        "muted"
-      );
+      setMemoryMapSummary(t("map.directTitle"), t("map.directDetail"), "muted");
     }
   }
 
@@ -403,17 +480,24 @@ function syncDisabledSections(hasDevice, hasFirmware) {
     customFile: state.customFile,
   });
 
+  const baseReason = states.customBaseParts.reasonKey
+    ? t(states.customBaseParts.reasonKey)
+    : "";
+  const flashReason = states.flashSection.reasonKey
+    ? t(states.flashSection.reasonKey)
+    : "";
+
   setSectionDisabled(
     el.sectionBaseParts,
     el.badgeBaseParts,
     states.customBaseParts.disabled,
-    states.customBaseParts.reason
+    baseReason
   );
   setSectionDisabled(
     el.flashControlsSection,
     el.badgeFlashSection,
     states.flashSection.disabled,
-    states.flashSection.reason
+    flashReason
   );
 }
 
@@ -441,6 +525,19 @@ function updateUIState() {
   updatePartsPreview();
 }
 
+function applyTranslations() {
+  applyI18nToDom();
+  document.title = t("page.title");
+  syncFamilySelectLabels();
+  syncDeviceAndSerialBadges();
+  renderManualSlots();
+  populateManifestBuildSelect();
+  if (state.terminalUntouched) {
+    el.terminal.textContent = t("console.ready");
+  }
+  updateUIState();
+}
+
 function syncManualBootloaderOffset() {
   const fam = FAMILIES[state.family];
   const bootSlot = state.manualSlots.find((s) => s.key === "bootloader");
@@ -461,7 +558,10 @@ function populateManifestBuildSelect() {
   state.manifest.builds.forEach((build, idx) => {
     const opt = document.createElement("option");
     opt.value = String(idx);
-    opt.textContent = `${build.chipFamily} (${build.parts.length} parti)`;
+    opt.textContent = t("step2.manifestBuildOption", {
+      chip: build.chipFamily,
+      count: build.parts.length,
+    });
     if (idx === state.manifestBuildIndex) opt.selected = true;
     el.manifestBuildSelect.appendChild(opt);
   });
@@ -474,7 +574,10 @@ function handleCustomFileSelected(file) {
     state.customBinType = "merged";
     el.chkIncludeBaseParts.checked = false;
     logger.writeLine(
-      `[AUTO] Rilevato file merged "${file.name}": modalità Immagine Completa attivata (offset base ${formatOffsetHex(getMergedBaseAddress(state.family))}).`
+      t("log.autoMergedDetected", {
+        name: file.name,
+        offset: formatOffsetHex(getMergedBaseAddress(state.family)),
+      })
     );
   }
   updateUIState();
@@ -488,7 +591,11 @@ async function handleManifestAndBinSelection(fileList) {
   const binFiles = files.filter((f) => f.name.toLowerCase().endsWith(".bin"));
 
   if (jsonFile) {
-    setMemoryMapSummary("Lettura manifest.json...", `Elaborazione di ${jsonFile.name}...`, "muted");
+    setMemoryMapSummary(
+      t("map.readingManifestTitle"),
+      t("map.readingManifestDetail", { name: jsonFile.name }),
+      "muted"
+    );
     try {
       const text = await jsonFile.text();
       const parsed = parseEspWebToolsManifest(text);
@@ -504,15 +611,18 @@ async function handleManifestAndBinSelection(fileList) {
       }
       state.manifestFiles = Array.from(byName.values());
 
-      el.manifestDropLabel.textContent = `${jsonFile.name} (${parsed.builds.length} build)`;
       logger.writeLine(
-        `[OK] Manifest "${parsed.name}" caricato (${selection.build.chipFamily}, ${selection.build.parts.length} file richiesti).`
+        t("log.manifestOk", {
+          name: parsed.name,
+          chip: selection.build.chipFamily,
+          count: selection.build.parts.length,
+        })
       );
     } catch (err) {
       state.manifest = null;
       state.manifestError = err.message || String(err);
       el.manifestBuildWrap.hidden = true;
-      logger.writeLine(`[ERRORE MANIFEST] ${state.manifestError}`);
+      logger.writeLine(t("log.manifestErr", { msg: state.manifestError }));
     }
   } else if (binFiles.length > 0) {
     if (state.manifest) {
@@ -521,7 +631,7 @@ async function handleManifestAndBinSelection(fileList) {
         byName.set(f.name.toLowerCase(), f);
       }
       state.manifestFiles = Array.from(byName.values());
-      logger.writeLine(`[OK] Aggiunti ${binFiles.length} file .bin al manifest corrente.`);
+      logger.writeLine(t("log.manifestAddedBins", { count: binFiles.length }));
     } else {
       const { matched } = matchFilesToManifestParts(
         state.manualSlots.map((s) => ({
@@ -542,11 +652,9 @@ async function handleManifestAndBinSelection(fileList) {
       }
       if (assigned > 0) {
         renderManualSlots();
-        logger.writeLine(`[OK] Assegnati automaticamente ${assigned} file agli slot manuali.`);
+        logger.writeLine(t("log.manualAssigned", { count: assigned }));
       } else {
-        logger.writeLine(
-          "[INFO] Nessun nome file standard riconosciuto: carica prima manifest.json o seleziona lo slot manuale."
-        );
+        logger.writeLine(t("log.manualUnrecognized"));
       }
     }
   }
@@ -563,8 +671,7 @@ function resetMultifileState() {
 
   el.manifestFilesInput.value = "";
   el.manifestBuildWrap.hidden = true;
-  el.manifestDropLabel.innerHTML =
-    'Trascina qui <code>manifest.json</code> e i relativi <code>.bin</code> (oppure clicca)';
+  syncManifestDropLabel();
 
   renderManualSlots();
   updateUIState();
@@ -601,26 +708,26 @@ async function disconnectDevice() {
       await state.transport.disconnect();
     }
   } catch {
-    // Ignora errori di chiusura porta già scollegata
+    // Ignore errors when closing an already disconnected port
   }
   state.port = null;
   state.transport = null;
   state.esploader = null;
   state.chipName = null;
+  state.isConnecting = false;
 
-  el.deviceStatus.textContent = "Nessun dispositivo connesso";
-  el.deviceStatus.classList.remove("connected");
+  syncDeviceAndSerialBadges();
   updateUIState();
 }
 
 async function connectDevice() {
-  if (!("serial" in navigator)) {
-    logger.writeLine("[ERRORE] Web Serial API non supportata da questo browser.");
+  if (!state.serialSupported) {
+    logger.writeLine(t("log.serialUnsupported"));
     return;
   }
 
   try {
-    logger.writeLine("Selezione porta seriale USB...");
+    logger.writeLine(t("log.selectPort"));
     const port = await navigator.serial.requestPort();
     const transport = new Transport(port, true);
 
@@ -630,14 +737,16 @@ async function connectDevice() {
       terminal: logger,
     });
 
+    state.isConnecting = true;
     el.btnConnect.disabled = true;
-    el.deviceStatus.textContent = "Connessione al bootloader...";
+    syncDeviceAndSerialBadges();
 
     const chipName = await esploader.main();
     state.port = port;
     state.transport = transport;
     state.esploader = esploader;
     state.chipName = chipName;
+    state.isConnecting = false;
 
     const detected = detectFamilyFromChip(chipName);
     if (detected && FAMILIES[detected]) {
@@ -650,22 +759,24 @@ async function connectDevice() {
         populateManifestBuildSelect();
       }
       logger.writeLine(
-        `[OK] Dispositivo pronto: ${chipName} -> target selezionato: ${FAMILIES[detected].label}`
+        t("log.deviceReadyTarget", {
+          chip: chipName,
+          family: getFamilyLabel(detected),
+        })
       );
     } else {
-      logger.writeLine(`[OK] Dispositivo pronto: ${chipName}`);
-      logger.writeLine(
-        `[AVVISO] Chip "${chipName}" non riconosciuto automaticamente: verifica la famiglia selezionata nello Step 1.`
-      );
+      logger.writeLine(t("log.deviceReady", { chip: chipName }));
+      logger.writeLine(t("log.chipUnknown", { chip: chipName }));
     }
 
-    el.deviceStatus.textContent = `Connesso: ${chipName}`;
-    el.deviceStatus.classList.add("connected");
+    syncDeviceAndSerialBadges();
   } catch (err) {
-    logger.writeLine(`[ERRORE] Connessione fallita: ${err.message || err}`);
+    logger.writeLine(t("log.connectFailed", { msg: err.message || err }));
     await disconnectDevice();
   } finally {
-    el.btnConnect.disabled = false;
+    state.isConnecting = false;
+    el.btnConnect.disabled = !state.serialSupported;
+    syncDeviceAndSerialBadges();
     updateUIState();
   }
 }
@@ -674,12 +785,17 @@ async function buildFileArray() {
   if (state.fwMode === "multifile") {
     const plan = getCurrentMultiFilePlan();
     if (!plan.ready) {
-      throw new Error(plan.errors.join(" ") || "Configurazione Multi-File non completa.");
+      throw new Error(plan.errors.join(" ") || t("err.multifileIncomplete"));
     }
     const items = [];
     for (const part of plan.items) {
       logger.writeLine(
-        `Lettura file [${part.source}]: ${part.label} (${part.file.size} byte) -> ${part.offsetHex}`
+        t("log.readingPart", {
+          source: part.source,
+          label: part.label,
+          size: part.file.size,
+          offset: part.offsetHex,
+        })
       );
       const buffer = await part.file.arrayBuffer();
       items.push({
@@ -692,11 +808,12 @@ async function buildFileArray() {
   }
 
   const fam = FAMILIES[state.family];
+  const famLabel = getFamilyLabel(state.family);
   const fileArray = [];
 
   if (state.fwMode === "base") {
     logger.writeLine(
-      `Caricamento componenti di sistema [${fam.label}] (bootloader @ ${fam.bootloaderHex}, partitions, boot_app0)...`
+      t("log.loadingSystem", { family: famLabel, offset: fam.bootloaderHex })
     );
     fileArray.push({
       label: `${state.family}/bootloader.bin`,
@@ -713,7 +830,7 @@ async function buildFileArray() {
       address: 0xe000,
       data: await fetchBinaryUint8(`${fam.dir}/boot_app0.bin`),
     });
-    logger.writeLine(`Caricamento Firmware Base OTA [${fam.label}]...`);
+    logger.writeLine(t("log.loadingBase", { family: famLabel }));
     fileArray.push({
       label: `${state.family}/firmware.bin`,
       address: 0x10000,
@@ -729,13 +846,17 @@ async function buildFileArray() {
 
   if (customPlan.isMerged) {
     logger.writeLine(
-      `Modalità immagine completa (${customPlan.autoDetectedMerged ? "rilevato *_merged.bin" : "scelta utente"}) -> ${fam.label} @ ${customPlan.items[0].offsetHex}, senza bootloader/partizioni generiche.`
+      t("log.mergedModeLog", {
+        source: customPlan.autoDetectedMerged ? t("log.sourceAuto") : t("log.sourceUser"),
+        family: famLabel,
+        offset: customPlan.items[0].offsetHex,
+      })
     );
   }
 
   for (const item of customPlan.items) {
     if (item.url) {
-      logger.writeLine(`Caricamento ${item.label} -> ${item.offsetHex}...`);
+      logger.writeLine(t("log.loadingUrl", { label: item.label, offset: item.offsetHex }));
       fileArray.push({
         label: item.label,
         address: item.address,
@@ -743,7 +864,11 @@ async function buildFileArray() {
       });
     } else {
       logger.writeLine(
-        `Lettura file locale: ${item.label} (${item.file.size} byte) -> ${item.offsetHex}`
+        t("log.readingLocal", {
+          label: item.label,
+          size: item.file.size,
+          offset: item.offsetHex,
+        })
       );
       const buffer = await item.file.arrayBuffer();
       fileArray.push({
@@ -763,16 +888,14 @@ async function startFlash() {
   state.isFlashing = true;
   el.progressArea.hidden = false;
   el.progressFill.style.width = "0%";
-  el.progressText.textContent = "Preparazione file binari...";
+  el.progressText.textContent = t("step3.preparing");
   updateUIState();
 
   try {
     const fileArray = await buildFileArray();
     const eraseAll = el.chkEraseAll.checked;
 
-    logger.writeLine(
-      `Avvio scrittura in Flash (${fileArray.length} partizioni, eraseAll=${eraseAll})...`
-    );
+    logger.writeLine(t("log.writingFlash", { count: fileArray.length, eraseAll }));
 
     await state.esploader.writeFlash({
       fileArray: fileArray.map(({ data, address }) => ({ data, address })),
@@ -783,25 +906,28 @@ async function startFlash() {
         const pct = Math.round((written / total) * 100);
         const label = fileArray[fileIndex]?.label || `File ${fileIndex + 1}`;
         el.progressFill.style.width = `${pct}%`;
-        el.progressText.textContent = `${label}: ${pct}% (${written}/${total} byte)`;
+        el.progressText.textContent = t("step3.progress", {
+          label,
+          pct,
+          written,
+          total,
+        });
       },
     });
 
     el.progressFill.style.width = "100%";
-    el.progressText.textContent = "Flash completato! Riavvio della scheda...";
-    logger.writeLine("[OK] Flash completato con successo!");
+    el.progressText.textContent = t("step3.doneRestarting");
+    logger.writeLine(t("log.flashDone"));
 
     await state.transport.setDTR(false);
     await state.transport.setRTS(true);
     await new Promise((r) => setTimeout(r, 100));
     await state.transport.setRTS(false);
 
-    logger.writeLine(
-      "Scheda riavviata. Se hai installato il Firmware Base OTA, collegati al Wi-Fi 'ESP-Setup' (password: admin1234) e apri http://192.168.4.1/"
-    );
+    logger.writeLine(t("log.rebootAdvice"));
   } catch (err) {
-    el.progressText.textContent = `Errore: ${err.message || err}`;
-    logger.writeLine(`[ERRORE FLASH] ${err.message || err}`);
+    el.progressText.textContent = t("step3.flashError", { msg: err.message || err });
+    logger.writeLine(t("log.flashError", { msg: err.message || err }));
   } finally {
     state.isFlashing = false;
     updateUIState();
@@ -827,14 +953,16 @@ function setFirmwareMode(mode) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  if ("serial" in navigator) {
-    el.serialBadge.textContent = "Web Serial Supportata";
-    el.serialBadge.classList.add("badge-ok");
-  } else {
-    el.serialBadge.textContent = "Web Serial Non Supportata";
-    el.serialBadge.classList.add("badge-warn");
-    el.unsupportedBanner.hidden = false;
-    el.btnConnect.disabled = true;
+  state.serialSupported = "serial" in navigator;
+
+  const initialLang = detectInitialLanguage();
+  setLanguage(initialLang, { persist: false });
+  if (el.langSelect) {
+    el.langSelect.value = initialLang;
+    el.langSelect.addEventListener("change", (event) => {
+      setLanguage(event.target.value, { persist: true });
+      applyTranslations();
+    });
   }
 
   el.btnConnect.addEventListener("click", connectDevice);
@@ -896,6 +1024,6 @@ document.addEventListener("DOMContentLoaded", () => {
   el.btnResetMultifile.addEventListener("click", resetMultifileState);
   attachDropZone(el.manifestDropZone, handleManifestAndBinSelection);
 
-  renderManualSlots();
+  applyTranslations();
   setFirmwareMode("base");
 });

@@ -11,6 +11,21 @@
 <body>
   <div class="page-shell">
     <header class="hero">
+      <div class="lang-switcher">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="2" y1="12" x2="22" y2="12"/>
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+        </svg>
+        <select id="lang-select" data-i18n-aria-label="lang.label" aria-label="Select language">
+          <option value="it">IT</option>
+          <option value="en">EN</option>
+          <option value="es">ES</option>
+          <option value="fr">FR</option>
+          <option value="de">DE</option>
+        </select>
+      </div>
+
       <div class="logo-box" aria-hidden="true">
         <svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
           <path d="M5 22L12 10L16 17L20 10L27 22"/>
@@ -18,18 +33,16 @@
       </div>
       <div class="badges">
         <span class="badge badge-primary">ESP32 / S3 / C3 / S2</span>
-        <span class="badge badge-neutral">v1.4.2</span>
-        <span class="badge" id="serial-badge">Verifica Web Serial...</span>
+        <span class="badge badge-neutral">v1.5.0</span>
+        <span class="badge" id="serial-badge" data-i18n="serial.checking">Checking Web Serial...</span>
       </div>
-      <h1>ESP32 OTA Web Flasher</h1>
-      <p class="subtitle">
-        Uno strumento web-based per il flashing del firmware su tutta la famiglia ESP32 direttamente dal browser via USB.
+      <h1 data-i18n="page.title">ESP32 OTA Web Flasher</h1>
+      <p class="subtitle" data-i18n="hero.subtitle">
+        A web-based tool for flashing firmware to the entire ESP32 family directly from your browser via USB.
       </p>
     </header>
 
-    <div id="unsupported-banner" class="unsupported-banner" hidden>
-      <strong>Web Serial API non disponibile.</strong> Apri questa pagina con <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong> o <strong>Opera</strong> su desktop (in HTTPS o <code>localhost</code>).
-    </div>
+    <div id="unsupported-banner" class="unsupported-banner" data-i18n-html="banner.unsupportedHtml" hidden></div>
 
     <main class="wizard-grid">
       <!-- STEP 1: DISPOSITIVO -->
@@ -47,33 +60,31 @@
         </div>
 
         <div class="step-actions">
-          <button type="button" id="btn-connect" class="btn btn-primary">
-            Seleziona Dispositivo USB
+          <button type="button" id="btn-connect" class="btn btn-primary" data-i18n="step1.connect">
+            Select USB Device
           </button>
-          <button type="button" id="btn-disconnect" class="btn btn-ghost btn-sm" hidden>
-            Disconnetti
+          <button type="button" id="btn-disconnect" class="btn btn-ghost btn-sm" data-i18n="step1.disconnect" hidden>
+            Disconnect
           </button>
         </div>
 
-        <div class="device-pill" id="device-status">
-          Nessun dispositivo connesso
+        <div class="device-pill" id="device-status" data-i18n="step1.noDevice">
+          No device connected
         </div>
 
         <label class="select-wrap" for="family-select">
-          <span>Famiglia ESP32 (auto-rilevata alla connessione)</span>
+          <span data-i18n="step1.familyLabel">ESP32 family (auto-detected on connect)</span>
           <select id="family-select">
             <option value="esp32s3">ESP32-S3 (bootloader 0x0000)</option>
-            <option value="esp32">ESP32 Classico (bootloader 0x1000)</option>
+            <option value="esp32">ESP32 Classic (bootloader 0x1000)</option>
             <option value="esp32c3">ESP32-C3 (bootloader 0x0000)</option>
             <option value="esp32s2">ESP32-S2 (bootloader 0x1000)</option>
           </select>
         </label>
 
         <div class="step-footer">
-          <h2>1. DISPOSITIVO</h2>
-          <p>
-            Collega il tuo ESP32 tramite cavo USB dati. Se non risponde, tieni premuto <strong>BOOT</strong>, premi e rilascia <strong>RESET</strong>, poi rilascia <strong>BOOT</strong>.
-          </p>
+          <h2 data-i18n="step1.title">1. DEVICE</h2>
+          <p data-i18n-html="step1.descHtml"></p>
         </div>
       </section>
 
@@ -87,14 +98,14 @@
           </svg>
         </div>
 
-        <div class="fw-mode-tabs fw-mode-tabs-3" role="tablist" aria-label="Tipo di firmware">
-          <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-mode="base" id="tab-base">
-            Firmware Base OTA
+        <div class="fw-mode-tabs fw-mode-tabs-3" role="tablist" data-i18n-aria-label="step2.title">
+          <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-mode="base" id="tab-base" data-i18n="step2.tabBase">
+            Base OTA Firmware
           </button>
-          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-mode="custom" id="tab-custom">
-            Carica tuo .bin
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-mode="custom" id="tab-custom" data-i18n="step2.tabCustom">
+            Upload your .bin
           </button>
-          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-mode="multifile" id="tab-multifile">
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-mode="multifile" id="tab-multifile" data-i18n="step2.tabMultifile">
             Multi-File / Manifest
           </button>
         </div>
@@ -102,14 +113,14 @@
         <!-- TAB 1: FIRMWARE BASE OTA -->
         <div id="panel-base" class="fw-panel" role="tabpanel" aria-labelledby="tab-base">
           <div class="fw-summary">
-            <strong id="base-fw-title">ESP32 Base + Web OTA (v1.0.0)</strong>
-            <span>Include: saluto su Seriale (<code>115200</code>), Wi-Fi AP <code>ESP-Setup</code> (<code>admin1234</code>) e portale OTA su <code>http://192.168.4.1/</code>.</span>
+            <strong id="base-fw-title">ESP32-S3 Base + Web OTA (v1.0.0)</strong>
+            <span data-i18n-html="step2.baseSummaryHtml"></span>
           </div>
         </div>
 
         <!-- TAB 2: CARICA TUO .BIN -->
         <div id="panel-custom" class="fw-panel" role="tabpanel" aria-labelledby="tab-custom" hidden>
-          <div class="binary-type-selector" role="radiogroup" aria-label="Tipo di file binario">
+          <div class="binary-type-selector" role="radiogroup" data-i18n-aria-label="step2.tabCustom">
             <label class="radio-card selected" id="radio-card-app">
               <input type="radio" name="custom-bin-type" value="app" id="radio-bin-app" checked>
               <span class="radio-card-check" aria-hidden="true">✓</span>
@@ -117,7 +128,7 @@
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
                 <polyline points="14 2 14 8 20 8"/>
               </svg>
-              <span class="radio-card-title">Solo Firmware</span>
+              <span class="radio-card-title" data-i18n="step2.radioAppTitle">Firmware Only</span>
               <span class="radio-card-sub"><code>firmware.bin @ 0x10000</code></span>
             </label>
 
@@ -128,8 +139,8 @@
                 <rect x="3" y="3" width="18" height="18" rx="3"/>
                 <path d="M3 9h18M9 21V9"/>
               </svg>
-              <span class="radio-card-title">Immagine Completa</span>
-              <span class="radio-card-sub"><code id="merged-radio-sub">merged.bin @ offset base</code></span>
+              <span class="radio-card-title" data-i18n="step2.radioMergedTitle">Complete Image</span>
+              <span class="radio-card-sub"><code id="merged-radio-sub">merged.bin @ 0x0000</code></span>
             </label>
           </div>
 
@@ -141,18 +152,18 @@
                 <polyline points="17 8 12 3 7 8"/>
                 <line x1="12" y1="3" x2="12" y2="15"/>
               </svg>
-              <span id="custom-file-label">Trascina o seleziona <code>firmware.bin</code> dal PC...</span>
+              <span id="custom-file-label"></span>
             </span>
           </label>
 
           <div id="section-base-parts" class="toggleable-section">
             <div class="section-header-row">
-              <span class="section-title">Componenti Primo Flash</span>
+              <span class="section-title" data-i18n="step2.basePartsTitle">First-Flash Components</span>
               <span class="disabled-reason-badge" id="badge-base-parts" hidden></span>
             </div>
             <label class="checkbox-row" id="row-include-base-parts">
               <input type="checkbox" id="chk-include-base-parts" checked>
-              <span>Aggiungi automaticamente <code>bootloader.bin</code>, <code>partitions.bin</code> e <code>boot_app0.bin</code></span>
+              <span data-i18n-html="step2.basePartsCheckHtml"></span>
             </label>
             <div class="section-meta" id="base-parts-meta"></div>
           </div>
@@ -166,19 +177,19 @@
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
               </svg>
-              <span id="manifest-drop-label">Trascina qui <code>manifest.json</code> e i relativi <code>.bin</code> (oppure clicca)</span>
+              <span id="manifest-drop-label" data-i18n-html="step2.manifestDropHtml"></span>
             </span>
           </label>
 
           <div id="manifest-build-wrap" class="select-wrap" hidden>
-            <label for="manifest-build-select">Build dal manifest</label>
+            <label for="manifest-build-select" data-i18n="step2.manifestBuildLabel">Build from manifest</label>
             <select id="manifest-build-select"></select>
           </div>
 
           <div class="manual-slots-block">
             <div class="manual-slots-header">
-              <span class="section-title">Slot manuali con offset configurabili</span>
-              <button type="button" id="btn-reset-multifile" class="btn btn-ghost btn-xs">Azzera</button>
+              <span class="section-title" data-i18n="step2.manualSlotsTitle">Manual slots with custom offsets</span>
+              <button type="button" id="btn-reset-multifile" class="btn btn-ghost btn-xs" data-i18n="step2.resetBtn">Reset</button>
             </div>
             <div id="manual-slots-list" class="manual-slots-list"></div>
           </div>
@@ -186,14 +197,14 @@
 
         <!-- BOX UNICO DI RIEPILOGO MAPPA MEMORIA (sempre in fondo prima di Flash) -->
         <div class="layout-note" id="memory-map-summary">
-          <strong id="memory-map-title">Riepilogo Mappa Memoria</strong>
+          <strong id="memory-map-title" data-i18n="map.defaultTitle">Memory Map Summary</strong>
           <span id="memory-map-detail"></span>
         </div>
 
         <div class="step-footer">
-          <h2>2. FIRMWARE</h2>
-          <p>
-            Seleziona una scheda qui sopra per configurare esclusivamente i parametri di quella modalità.
+          <h2 data-i18n="step2.title">2. FIRMWARE</h2>
+          <p data-i18n="step2.desc">
+            Select a tab above to configure only the settings for that flashing mode.
           </p>
         </div>
       </section>
@@ -209,19 +220,19 @@
 
         <div id="flash-controls-section" class="toggleable-section flash-controls-section">
           <div class="section-header-row">
-            <span class="section-title">Avvio Scrittura Flash</span>
+            <span class="section-title" data-i18n="step3.sectionTitle">Start Flash Write</span>
             <span class="disabled-reason-badge" id="badge-flash-section" hidden></span>
           </div>
 
           <div class="step-actions">
-            <button type="button" id="btn-flash" class="btn btn-primary" disabled>
+            <button type="button" id="btn-flash" class="btn btn-primary" data-i18n="step3.flashBtn" disabled>
               Flash Firmware
             </button>
           </div>
 
           <label class="checkbox-row center-check">
             <input type="checkbox" id="chk-erase-all" checked>
-            <span>Cancella memoria e installa da zero (consigliato al primo flash)</span>
+            <span data-i18n="step3.eraseCheck">Erase flash and install from scratch (recommended for first flash)</span>
           </label>
         </div>
 
@@ -229,13 +240,13 @@
           <div class="progress-track">
             <div class="progress-fill" id="progress-fill"></div>
           </div>
-          <div class="progress-text" id="progress-text">In preparazione...</div>
+          <div class="progress-text" id="progress-text" data-i18n="step3.preparing">Preparing binary files...</div>
         </div>
 
         <div class="step-footer">
-          <h2>3. FLASH</h2>
-          <p>
-            Avvia la scrittura in Flash via Web Serial. Al termine la scheda verrà riavviata automaticamente con il nuovo firmware.
+          <h2 data-i18n="step3.title">3. FLASH</h2>
+          <p data-i18n="step3.desc">
+            Start flashing over Web Serial. When finished, the board will reboot automatically with the new firmware.
           </p>
         </div>
       </section>
@@ -245,27 +256,22 @@
     <section class="bottom-grid">
       <div class="panel-box">
         <div class="panel-header">
-          <h3>Console &amp; Log Operazioni</h3>
-          <button type="button" id="btn-clear-log" class="btn btn-ghost btn-xs">Pulisci</button>
+          <h3 data-i18n="console.title">Console &amp; Operation Log</h3>
+          <button type="button" id="btn-clear-log" class="btn btn-ghost btn-xs" data-i18n="console.clear">Clear</button>
         </div>
-        <pre id="terminal" class="terminal">Pronto. Collega l'ESP32-S3 via USB e clicca "Seleziona Dispositivo USB".</pre>
+        <pre id="terminal" class="terminal"></pre>
       </div>
 
       <div class="panel-box">
         <div class="panel-header">
-          <h3>Componenti Flashati (<span id="target-family-label">ESP32-S3</span>)</h3>
+          <h3><span data-i18n="preview.titlePrefix">Flashed Components</span> (<span id="target-family-label">ESP32-S3</span>)</h3>
         </div>
-        <ul class="offset-list" id="parts-preview">
-          <li><span><code>0x0000</code></span><span>bootloader.bin (auto)</span></li>
-          <li><span><code>0x8000</code></span><span>partitions.bin (auto, Dual-OTA)</span></li>
-          <li><span><code>0xE000</code></span><span>boot_app0.bin (auto)</span></li>
-          <li><span><code>0x10000</code></span><span id="app-part-name">firmware/esp32s3/firmware.bin (Base OTA)</span></li>
-        </ul>
+        <ul class="offset-list" id="parts-preview"></ul>
       </div>
     </section>
 
     <footer class="footer">
-      <span>Powered by <a href="https://github.com/espressif/esptool-js" target="_blank" rel="noopener noreferrer">esptool-js</a> &amp; Web Serial API</span>
+      <span data-i18n-html="footer.poweredByHtml"></span>
     </footer>
   </div>
 </body>
