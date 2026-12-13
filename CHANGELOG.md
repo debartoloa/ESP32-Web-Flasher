@@ -2,6 +2,16 @@
 
 Tutte le modifiche rilevanti a questo progetto saranno documentate in questo file secondo il formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.4.2] - 2026-12-13
+
+### Fixed
+- Aggiunta regola CSS globale `[hidden] { display: none !important; }` che impediva alle 3 tab di nascondersi correttamente quando sovrascritte da `display: flex` / `display: grid`.
+
+### Changed
+- Riorganizzato completamente lo Step 2 (`Firmware`) con separazione netta tra le 3 tab (`Firmware Base OTA`, `Carica tuo .bin`, `Multi-File / Manifest`) eliminando i controlli duplicati.
+- Sostituite le checkbox duplicate in `Carica tuo .bin` con un selettore a 2 radio card mutuamente esclusive (`Solo Firmware` vs `Immagine Completa`), dropzone unica adattiva e box `Componenti Primo Flash` con stato disabilitato (`Non necessario con merged.bin`).
+- Unificato il riquadro riepilogativo `Mappa Memoria` in fondo allo Step 2 prima dell'avvio Flash.
+
 ## [1.4.1] - 2026-12-13
 
 ### Changed

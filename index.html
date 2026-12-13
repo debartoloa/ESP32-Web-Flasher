@@ -18,7 +18,7 @@
       </div>
       <div class="badges">
         <span class="badge badge-primary">ESP32 / S3 / C3 / S2</span>
-        <span class="badge badge-neutral">v1.4.1</span>
+        <span class="badge badge-neutral">v1.4.2</span>
         <span class="badge" id="serial-badge">Verifica Web Serial...</span>
       </div>
       <h1>ESP32 OTA Web Flasher</h1>
@@ -88,33 +88,63 @@
         </div>
 
         <div class="fw-mode-tabs fw-mode-tabs-3" role="tablist" aria-label="Tipo di firmware">
-          <button type="button" class="tab-btn active" data-mode="base" id="tab-base">
+          <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-mode="base" id="tab-base">
             Firmware Base OTA
           </button>
-          <button type="button" class="tab-btn" data-mode="custom" id="tab-custom">
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-mode="custom" id="tab-custom">
             Carica tuo .bin
           </button>
-          <button type="button" class="tab-btn" data-mode="multifile" id="tab-multifile">
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-mode="multifile" id="tab-multifile">
             Multi-File / Manifest
           </button>
         </div>
 
-        <div id="panel-base" class="fw-panel">
+        <!-- TAB 1: FIRMWARE BASE OTA -->
+        <div id="panel-base" class="fw-panel" role="tabpanel" aria-labelledby="tab-base">
           <div class="fw-summary">
-            <strong>ESP32-S3 Base + Web OTA (v1.0.0)</strong>
-            <span>Include: saluto su Seriale (115200), Wi-Fi AP <code>ESP-Setup</code> (<code>admin1234</code>) e portale OTA su <code>192.168.4.1</code>.</span>
+            <strong id="base-fw-title">ESP32 Base + Web OTA (v1.0.0)</strong>
+            <span>Include: saluto su Seriale (<code>115200</code>), Wi-Fi AP <code>ESP-Setup</code> (<code>admin1234</code>) e portale OTA su <code>http://192.168.4.1/</code>.</span>
           </div>
         </div>
 
-        <div id="panel-custom" class="fw-panel" hidden>
-          <label class="file-drop" for="custom-bin-input">
+        <!-- TAB 2: CARICA TUO .BIN -->
+        <div id="panel-custom" class="fw-panel" role="tabpanel" aria-labelledby="tab-custom" hidden>
+          <div class="binary-type-selector" role="radiogroup" aria-label="Tipo di file binario">
+            <label class="radio-card selected" id="radio-card-app">
+              <input type="radio" name="custom-bin-type" value="app" id="radio-bin-app" checked>
+              <span class="radio-card-check" aria-hidden="true">✓</span>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+              </svg>
+              <span class="radio-card-title">Solo Firmware</span>
+              <span class="radio-card-sub"><code>firmware.bin @ 0x10000</code></span>
+            </label>
+
+            <label class="radio-card" id="radio-card-merged">
+              <input type="radio" name="custom-bin-type" value="merged" id="radio-bin-merged">
+              <span class="radio-card-check" aria-hidden="true">✓</span>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="3"/>
+                <path d="M3 9h18M9 21V9"/>
+              </svg>
+              <span class="radio-card-title">Immagine Completa</span>
+              <span class="radio-card-sub"><code id="merged-radio-sub">merged.bin @ offset base</code></span>
+            </label>
+          </div>
+
+          <label class="file-drop" id="custom-drop-zone" for="custom-bin-input">
             <input type="file" id="custom-bin-input" accept=".bin">
-            <span id="custom-file-label">Seleziona un file <code>.bin</code> o <code>*_merged.bin</code> dal PC...</span>
+            <span class="file-drop-inner">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              <span id="custom-file-label">Trascina o seleziona <code>firmware.bin</code> dal PC...</span>
+            </span>
           </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="chk-full-image">
-            <span><strong>Immagine completa</strong> (bootloader + partizioni inclusi, offset base chip)</span>
-          </label>
+
           <div id="section-base-parts" class="toggleable-section">
             <div class="section-header-row">
               <span class="section-title">Componenti Primo Flash</span>
@@ -122,64 +152,48 @@
             </div>
             <label class="checkbox-row" id="row-include-base-parts">
               <input type="checkbox" id="chk-include-base-parts" checked>
-              <span>Aggiungi automaticamente <code>bootloader.bin</code>, <code>partitions.bin</code> e <code>boot_app0.bin</code> per primo flash (offset <code>0x10000</code>)</span>
+              <span>Aggiungi automaticamente <code>bootloader.bin</code>, <code>partitions.bin</code> e <code>boot_app0.bin</code></span>
             </label>
-          </div>
-          <div class="layout-note" id="partition-layout-note">
-            <strong id="layout-note-title">Layout partizioni applicato:</strong>
-            <span id="layout-note-detail"></span>
+            <div class="section-meta" id="base-parts-meta"></div>
           </div>
         </div>
 
-        <div id="panel-multifile" class="fw-panel" hidden>
-          <label class="checkbox-row">
-            <input type="checkbox" id="chk-merged-bin">
-            <span><strong>File unico completo</strong> (immagine completa / <code>*_merged.bin</code> all'offset base del chip)</span>
+        <!-- TAB 3: MULTI-FILE / MANIFEST -->
+        <div id="panel-multifile" class="fw-panel" role="tabpanel" aria-labelledby="tab-multifile" hidden>
+          <label class="file-drop" id="manifest-drop-zone" for="manifest-files-input">
+            <input type="file" id="manifest-files-input" accept=".json,.bin" multiple>
+            <span class="file-drop-inner">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+              </svg>
+              <span id="manifest-drop-label">Trascina qui <code>manifest.json</code> e i relativi <code>.bin</code> (oppure clicca)</span>
+            </span>
           </label>
 
-          <div id="merged-bin-section" class="sub-panel toggleable-section">
-            <div class="section-header-row">
-              <span class="section-title">Immagine Unica (Merged Bin)</span>
-              <span class="disabled-reason-badge" id="badge-merged-section" hidden></span>
-            </div>
-            <label class="file-drop" id="merged-drop-zone" for="merged-bin-input">
-              <input type="file" id="merged-bin-input" accept=".bin">
-              <span id="merged-file-label">Trascina o seleziona <code>firmware_merged.bin</code> (offset base chip)...</span>
-            </label>
+          <div id="manifest-build-wrap" class="select-wrap" hidden>
+            <label for="manifest-build-select">Build dal manifest</label>
+            <select id="manifest-build-select"></select>
           </div>
 
-          <div id="multifile-parts-section" class="sub-panel toggleable-section">
-            <div class="section-header-row">
-              <span class="section-title">Manifest.json &amp; Slot Separati</span>
-              <span class="disabled-reason-badge" id="badge-multifile-parts" hidden></span>
-            </div>
-            <label class="file-drop" id="manifest-drop-zone" for="manifest-files-input">
-              <input type="file" id="manifest-files-input" accept=".json,.bin" multiple>
-              <span id="manifest-drop-label">Trascina qui <code>manifest.json</code> e i relativi <code>.bin</code> (oppure clicca)</span>
-            </label>
-
-            <div id="manifest-build-wrap" class="select-wrap" hidden>
-              <label for="manifest-build-select">Build dal manifest</label>
-              <select id="manifest-build-select"></select>
-            </div>
-
+          <div class="manual-slots-block">
             <div class="manual-slots-header">
-              <span>Slot manuali con offset configurabili</span>
+              <span class="section-title">Slot manuali con offset configurabili</span>
               <button type="button" id="btn-reset-multifile" class="btn btn-ghost btn-xs">Azzera</button>
             </div>
             <div id="manual-slots-list" class="manual-slots-list"></div>
           </div>
+        </div>
 
-          <div class="layout-note layout-note-muted" id="multifile-status">
-            <strong id="multifile-status-title">Modalità diretta (nessuna sostituzione interna)</strong>
-            <span id="multifile-status-detail">Carica un manifest.json (ESP Web Tools) oppure assegna i singoli file binari con offset personalizzati.</span>
-          </div>
+        <!-- BOX UNICO DI RIEPILOGO MAPPA MEMORIA (sempre in fondo prima di Flash) -->
+        <div class="layout-note" id="memory-map-summary">
+          <strong id="memory-map-title">Riepilogo Mappa Memoria</strong>
+          <span id="memory-map-detail"></span>
         </div>
 
         <div class="step-footer">
           <h2>2. FIRMWARE</h2>
           <p>
-            Scegli il Firmware Base OTA, carica un singolo <code>.bin</code> (modalità standard) oppure usa <strong>Multi-File / Manifest</strong> senza sostituzioni interne.
+            Seleziona una scheda qui sopra per configurare esclusivamente i parametri di quella modalità.
           </p>
         </div>
       </section>

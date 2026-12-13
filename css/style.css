@@ -23,6 +23,11 @@
   padding: 0;
 }
 
+/* Guarantee HTML hidden attribute overrides author display rules (flex/grid/block) */
+[hidden] {
+  display: none !important;
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
   background:
@@ -308,7 +313,110 @@ h1 {
 .fw-panel {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+
+.binary-type-selector {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+
+.radio-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--muted);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease, color 0.15s ease;
+}
+
+.radio-card input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.radio-card:hover {
+  border-color: rgba(16, 185, 129, 0.45);
+  transform: translateY(-1px);
+}
+
+.radio-card.selected {
+  border-width: 2px;
+  border-color: var(--accent);
+  background: rgba(16, 185, 129, 0.1);
+  color: var(--text);
+  padding: 11px;
+}
+
+.radio-card-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #052217;
+  font-size: 11px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.radio-card.selected .radio-card-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.radio-card-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.radio-card-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.file-drop-inner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: left;
+  line-height: 1.35;
+}
+
+.file-drop-inner svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.section-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  padding-left: 22px;
+}
+
+.manual-slots-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .fw-summary {
@@ -679,6 +787,12 @@ h1 {
   }
 
   .bottom-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 440px) {
+  .binary-type-selector {
     grid-template-columns: 1fr;
   }
 }

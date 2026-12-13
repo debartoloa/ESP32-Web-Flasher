@@ -464,24 +464,11 @@ export function computeUiDisabledStates({
   isFlashing = false,
   isFullImage = false,
   customFile = null,
-  mergedEnabled = false,
 }) {
   const autoDetectedMerged = Boolean(customFile && isMergedBinaryFilename(customFile.name));
   const customBasePartsDisabled = autoDetectedMerged || Boolean(isFullImage);
-  const customBasePartsReason = autoDetectedMerged
-    ? "Non applicabile: rilevato file *_merged.bin"
-    : isFullImage
-      ? "Non applicabile con file unico merged.bin"
-      : "";
-
-  const multifileMergedDisabled = !mergedEnabled;
-  const multifileMergedReason = multifileMergedDisabled
-    ? 'Disabilitato: spunta "File unico completo"'
-    : "";
-
-  const multifilePartsDisabled = Boolean(mergedEnabled);
-  const multifilePartsReason = multifilePartsDisabled
-    ? "Non applicabile con file unico merged.bin"
+  const customBasePartsReason = customBasePartsDisabled
+    ? "Non necessario con merged.bin"
     : "";
 
   let flashSectionDisabled = false;
@@ -501,14 +488,6 @@ export function computeUiDisabledStates({
     customBaseParts: {
       disabled: customBasePartsDisabled,
       reason: customBasePartsReason,
-    },
-    multifileMerged: {
-      disabled: multifileMergedDisabled,
-      reason: multifileMergedReason,
-    },
-    multifileParts: {
-      disabled: multifilePartsDisabled,
-      reason: multifilePartsReason,
     },
     flashSection: {
       disabled: flashSectionDisabled,
