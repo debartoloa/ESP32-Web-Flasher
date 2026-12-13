@@ -2,6 +2,13 @@
 
 Tutte le modifiche rilevanti a questo progetto saranno documentate in questo file secondo il formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.4.1] - 2026-12-13
+
+### Changed
+- Migliorata la gerarchia visiva UI/UX introducendo lo stato disabilitato ("ingrigito") con classe `.section-disabled` (`opacity: 0.42`, `filter: grayscale(85%)`, `cursor: not-allowed`, blocco interazioni e attributo `disabled` su tutti i controlli interni) e transizione fluida (`0.2s ease`).
+- Applicata mutua esclusione visiva con badge espliciti tra modalità `merged.bin` / immagine completa e opzioni primo flash (`bootloader.bin`, `partitions.bin`, `boot_app0.bin`) / slot separati, oltre al blocco visivo dello Step 3 finché non sono soddisfatti i prerequisiti (dispositivo USB connesso e firmware pronto).
+- Aggiunto helper testabile `computeUiDisabledStates` in `js/manifest-utils.js` e relativi test CLI in `tests/manifest-utils.test.mjs`.
+
 ## [1.4.0] - 2026-12-12
 
 ### Added

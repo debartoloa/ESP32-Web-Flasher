@@ -18,7 +18,7 @@
       </div>
       <div class="badges">
         <span class="badge badge-primary">ESP32 / S3 / C3 / S2</span>
-        <span class="badge badge-neutral">v1.4.0</span>
+        <span class="badge badge-neutral">v1.4.1</span>
         <span class="badge" id="serial-badge">Verifica Web Serial...</span>
       </div>
       <h1>ESP32 OTA Web Flasher</h1>
@@ -115,10 +115,16 @@
             <input type="checkbox" id="chk-full-image">
             <span><strong>Immagine completa</strong> (bootloader + partizioni inclusi, offset base chip)</span>
           </label>
-          <label class="checkbox-row" id="row-include-base-parts">
-            <input type="checkbox" id="chk-include-base-parts" checked>
-            <span>Aggiungi automaticamente <code>bootloader.bin</code>, <code>partitions.bin</code> e <code>boot_app0.bin</code> per primo flash (offset <code>0x10000</code>)</span>
-          </label>
+          <div id="section-base-parts" class="toggleable-section">
+            <div class="section-header-row">
+              <span class="section-title">Componenti Primo Flash</span>
+              <span class="disabled-reason-badge" id="badge-base-parts" hidden></span>
+            </div>
+            <label class="checkbox-row" id="row-include-base-parts">
+              <input type="checkbox" id="chk-include-base-parts" checked>
+              <span>Aggiungi automaticamente <code>bootloader.bin</code>, <code>partitions.bin</code> e <code>boot_app0.bin</code> per primo flash (offset <code>0x10000</code>)</span>
+            </label>
+          </div>
           <div class="layout-note" id="partition-layout-note">
             <strong id="layout-note-title">Layout partizioni applicato:</strong>
             <span id="layout-note-detail"></span>
@@ -131,14 +137,22 @@
             <span><strong>File unico completo</strong> (immagine completa / <code>*_merged.bin</code> all'offset base del chip)</span>
           </label>
 
-          <div id="merged-bin-section" class="sub-panel" hidden>
+          <div id="merged-bin-section" class="sub-panel toggleable-section">
+            <div class="section-header-row">
+              <span class="section-title">Immagine Unica (Merged Bin)</span>
+              <span class="disabled-reason-badge" id="badge-merged-section" hidden></span>
+            </div>
             <label class="file-drop" id="merged-drop-zone" for="merged-bin-input">
               <input type="file" id="merged-bin-input" accept=".bin">
               <span id="merged-file-label">Trascina o seleziona <code>firmware_merged.bin</code> (offset base chip)...</span>
             </label>
           </div>
 
-          <div id="multifile-parts-section" class="sub-panel">
+          <div id="multifile-parts-section" class="sub-panel toggleable-section">
+            <div class="section-header-row">
+              <span class="section-title">Manifest.json &amp; Slot Separati</span>
+              <span class="disabled-reason-badge" id="badge-multifile-parts" hidden></span>
+            </div>
             <label class="file-drop" id="manifest-drop-zone" for="manifest-files-input">
               <input type="file" id="manifest-files-input" accept=".json,.bin" multiple>
               <span id="manifest-drop-label">Trascina qui <code>manifest.json</code> e i relativi <code>.bin</code> (oppure clicca)</span>
@@ -179,16 +193,23 @@
           </svg>
         </div>
 
-        <div class="step-actions">
-          <button type="button" id="btn-flash" class="btn btn-primary" disabled>
-            Flash Firmware
-          </button>
-        </div>
+        <div id="flash-controls-section" class="toggleable-section flash-controls-section">
+          <div class="section-header-row">
+            <span class="section-title">Avvio Scrittura Flash</span>
+            <span class="disabled-reason-badge" id="badge-flash-section" hidden></span>
+          </div>
 
-        <label class="checkbox-row center-check">
-          <input type="checkbox" id="chk-erase-all" checked>
-          <span>Cancella memoria e installa da zero (consigliato al primo flash)</span>
-        </label>
+          <div class="step-actions">
+            <button type="button" id="btn-flash" class="btn btn-primary" disabled>
+              Flash Firmware
+            </button>
+          </div>
+
+          <label class="checkbox-row center-check">
+            <input type="checkbox" id="chk-erase-all" checked>
+            <span>Cancella memoria e installa da zero (consigliato al primo flash)</span>
+          </label>
+        </div>
 
         <div class="progress-area" id="progress-area" hidden>
           <div class="progress-track">

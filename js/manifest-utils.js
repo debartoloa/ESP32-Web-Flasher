@@ -457,3 +457,62 @@ export function resolveMultiFilePlan({
     errors,
   };
 }
+
+export function computeUiDisabledStates({
+  hasDevice = false,
+  hasFirmware = false,
+  isFlashing = false,
+  isFullImage = false,
+  customFile = null,
+  mergedEnabled = false,
+}) {
+  const autoDetectedMerged = Boolean(customFile && isMergedBinaryFilename(customFile.name));
+  const customBasePartsDisabled = autoDetectedMerged || Boolean(isFullImage);
+  const customBasePartsReason = autoDetectedMerged
+    ? "Non applicabile: rilevato file *_merged.bin"
+    : isFullImage
+      ? "Non applicabile con file unico merged.bin"
+      : "";
+
+  const multifileMergedDisabled = !mergedEnabled;
+  const multifileMergedReason = multifileMergedDisabled
+    ? 'Disabilitato: spunta "File unico completo"'
+    : "";
+
+  const multifilePartsDisabled = Boolean(mergedEnabled);
+  const multifilePartsReason = multifilePartsDisabled
+    ? "Non applicabile con file unico merged.bin"
+    : "";
+
+  let flashSectionDisabled = false;
+  let flashSectionReason = "";
+  if (isFlashing) {
+    flashSectionDisabled = true;
+    flashSectionReason = "Scrittura in corso...";
+  } else if (!hasDevice) {
+    flashSectionDisabled = true;
+    flashSectionReason = "Connetti prima un ESP32 via USB (Step 1)";
+  } else if (!hasFirmware) {
+    flashSectionDisabled = true;
+    flashSectionReason = "Seleziona prima un firmware valido (Step 2)";
+  }
+
+  return {
+    customBaseParts: {
+      disabled: customBasePartsDisabled,
+      reason: customBasePartsReason,
+    },
+    multifileMerged: {
+      disabled: multifileMergedDisabled,
+      reason: multifileMergedReason,
+    },
+    multifileParts: {
+      disabled: multifilePartsDisabled,
+      reason: multifilePartsReason,
+    },
+    flashSection: {
+      disabled: flashSectionDisabled,
+      reason: flashSectionReason,
+    },
+  };
+}

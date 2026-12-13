@@ -1,6 +1,7 @@
 import { Transport, ESPLoader } from "https://unpkg.com/esptool-js/bundle.js";
 import {
   FAMILIES,
+  computeUiDisabledStates,
   detectFamilyFromChip,
   formatOffsetHex,
   getDefaultMultiFileSlots,
@@ -51,6 +52,8 @@ const el = {
   customBinInput: document.getElementById("custom-bin-input"),
   customFileLabel: document.getElementById("custom-file-label"),
   chkFullImage: document.getElementById("chk-full-image"),
+  sectionBaseParts: document.getElementById("section-base-parts"),
+  badgeBaseParts: document.getElementById("badge-base-parts"),
   rowIncludeBaseParts: document.getElementById("row-include-base-parts"),
   chkIncludeBaseParts: document.getElementById("chk-include-base-parts"),
   partitionLayoutNote: document.getElementById("partition-layout-note"),
@@ -58,10 +61,12 @@ const el = {
   layoutNoteDetail: document.getElementById("layout-note-detail"),
   chkMergedBin: document.getElementById("chk-merged-bin"),
   mergedBinSection: document.getElementById("merged-bin-section"),
+  badgeMergedSection: document.getElementById("badge-merged-section"),
   mergedDropZone: document.getElementById("merged-drop-zone"),
   mergedBinInput: document.getElementById("merged-bin-input"),
   mergedFileLabel: document.getElementById("merged-file-label"),
   multifilePartsSection: document.getElementById("multifile-parts-section"),
+  badgeMultifileParts: document.getElementById("badge-multifile-parts"),
   manifestDropZone: document.getElementById("manifest-drop-zone"),
   manifestFilesInput: document.getElementById("manifest-files-input"),
   manifestDropLabel: document.getElementById("manifest-drop-label"),
@@ -72,6 +77,8 @@ const el = {
   multifileStatus: document.getElementById("multifile-status"),
   multifileStatusTitle: document.getElementById("multifile-status-title"),
   multifileStatusDetail: document.getElementById("multifile-status-detail"),
+  flashControlsSection: document.getElementById("flash-controls-section"),
+  badgeFlashSection: document.getElementById("badge-flash-section"),
   chkEraseAll: document.getElementById("chk-erase-all"),
   btnFlash: document.getElementById("btn-flash"),
   progressArea: document.getElementById("progress-area"),
@@ -345,6 +352,57 @@ function updatePartsPreview() {
     .join("");
 }
 
+function setSectionDisabled(sectionEl, badgeEl, disabled, reason = "") {
+  if (!sectionEl) return;
+  sectionEl.classList.toggle("section-disabled", Boolean(disabled));
+  sectionEl.setAttribute("aria-disabled", disabled ? "true" : "false");
+
+  sectionEl.querySelectorAll("input, select, button, textarea").forEach((ctrl) => {
+    ctrl.disabled = Boolean(disabled);
+  });
+
+  if (badgeEl) {
+    badgeEl.textContent = reason;
+    badgeEl.hidden = !disabled || !reason;
+  }
+}
+
+function syncDisabledSections(hasDevice, hasFirmware) {
+  const states = computeUiDisabledStates({
+    hasDevice,
+    hasFirmware,
+    isFlashing: state.isFlashing,
+    isFullImage: el.chkFullImage.checked,
+    customFile: state.customFile,
+    mergedEnabled: state.mergedEnabled,
+  });
+
+  setSectionDisabled(
+    el.sectionBaseParts,
+    el.badgeBaseParts,
+    states.customBaseParts.disabled,
+    states.customBaseParts.reason
+  );
+  setSectionDisabled(
+    el.mergedBinSection,
+    el.badgeMergedSection,
+    states.multifileMerged.disabled,
+    states.multifileMerged.reason
+  );
+  setSectionDisabled(
+    el.multifilePartsSection,
+    el.badgeMultifileParts,
+    states.multifileParts.disabled,
+    states.multifileParts.reason
+  );
+  setSectionDisabled(
+    el.flashControlsSection,
+    el.badgeFlashSection,
+    states.flashSection.disabled,
+    states.flashSection.reason
+  );
+}
+
 function updateUIState() {
   const hasDevice = Boolean(state.esploader && state.chipName);
   let hasFirmware = false;
@@ -362,6 +420,8 @@ function updateUIState() {
 
   el.btnConnect.hidden = hasDevice;
   el.btnDisconnect.hidden = !hasDevice;
+
+  syncDisabledSections(hasDevice, hasFirmware);
   el.btnFlash.disabled = !(hasDevice && hasFirmware) || state.isFlashing;
 
   updatePartsPreview();
@@ -507,6 +567,7 @@ function attachDropZone(zone, onFiles) {
     });
   });
   zone.addEventListener("drop", (event) => {
+    if (zone.closest(".section-disabled")) return;
     const files = event.dataTransfer?.files;
     if (files && files.length > 0) {
       onFiles(files);
@@ -788,12 +849,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (file && isMergedBinaryFilename(file.name)) {
       el.chkFullImage.checked = true;
       el.chkIncludeBaseParts.checked = false;
-      el.rowIncludeBaseParts.hidden = true;
       logger.writeLine(
         `[AUTO] Rilevato file merged "${file.name}": modalità immagine completa attivata (offset base ${formatOffsetHex(getMergedBaseAddress(state.family))}).`
       );
-    } else if (file && !el.chkFullImage.checked) {
-      el.rowIncludeBaseParts.hidden = false;
     }
     el.customFileLabel.textContent = file
       ? `File pronto: ${file.name} (${Math.round(file.size / 1024)} KB)`
@@ -802,20 +860,16 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   el.chkFullImage.addEventListener("change", () => {
-    const isFull = el.chkFullImage.checked;
-    el.rowIncludeBaseParts.hidden = isFull;
-    if (isFull) {
+    if (el.chkFullImage.checked) {
       el.chkIncludeBaseParts.checked = false;
     }
     updateUIState();
   });
 
-  el.chkIncludeBaseParts.addEventListener("change", updatePartsPreview);
+  el.chkIncludeBaseParts.addEventListener("change", updateUIState);
 
   el.chkMergedBin.addEventListener("change", () => {
     state.mergedEnabled = el.chkMergedBin.checked;
-    el.mergedBinSection.hidden = !state.mergedEnabled;
-    el.multifilePartsSection.hidden = state.mergedEnabled;
     updateUIState();
   });
 

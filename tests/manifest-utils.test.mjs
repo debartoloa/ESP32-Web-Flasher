@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   FAMILIES,
+  computeUiDisabledStates,
   detectFamilyFromChip,
   formatOffsetHex,
   parseOffset,
@@ -296,6 +297,54 @@ test("resolveMultiFilePlan handles manual slots with configurable offsets and re
   const dup = resolveMultiFilePlan({ manualSlots: slots });
   assert.equal(dup.ready, false);
   assert.match(dup.errors[0], /duplicato/i);
+});
+
+test("computeUiDisabledStates enforces mutual exclusion and prerequisite gating", () => {
+  // Initial default state: no device connected, merged disabled, full image disabled
+  const initial = computeUiDisabledStates({
+    hasDevice: false,
+    hasFirmware: true,
+    isFlashing: false,
+    isFullImage: false,
+    customFile: null,
+    mergedEnabled: false,
+  });
+  assert.equal(initial.customBaseParts.disabled, false);
+  assert.equal(initial.multifileMerged.disabled, true);
+  assert.match(initial.multifileMerged.reason, /File unico completo/i);
+  assert.equal(initial.multifileParts.disabled, false);
+  assert.equal(initial.flashSection.disabled, true);
+  assert.match(initial.flashSection.reason, /Connetti prima/i);
+
+  // Case A: merged mode enabled -> parts/offsets disabled, merged active
+  const caseA = computeUiDisabledStates({
+    hasDevice: true,
+    hasFirmware: true,
+    isFlashing: false,
+    isFullImage: true,
+    customFile: null,
+    mergedEnabled: true,
+  });
+  assert.equal(caseA.customBaseParts.disabled, true);
+  assert.match(caseA.customBaseParts.reason, /merged\.bin/i);
+  assert.equal(caseA.multifileMerged.disabled, false);
+  assert.equal(caseA.multifileParts.disabled, true);
+  assert.match(caseA.multifileParts.reason, /merged\.bin/i);
+  assert.equal(caseA.flashSection.disabled, false);
+
+  // Auto-detected *_merged.bin disables custom base parts even if isFullImage is false
+  const autoMerged = computeUiDisabledStates({
+    hasDevice: true,
+    hasFirmware: false,
+    isFlashing: false,
+    isFullImage: false,
+    customFile: makeFakeFile("chronoring_merged.bin"),
+    mergedEnabled: false,
+  });
+  assert.equal(autoMerged.customBaseParts.disabled, true);
+  assert.match(autoMerged.customBaseParts.reason, /_merged\.bin/i);
+  assert.equal(autoMerged.flashSection.disabled, true);
+  assert.match(autoMerged.flashSection.reason, /firmware valido/i);
 });
 
 test("repository firmware directories contain all 4 binaries for each family", () => {
