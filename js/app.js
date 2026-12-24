@@ -20,6 +20,8 @@ import {
   resolveMultiFilePlan,
 } from "./manifest-utils.js";
 
+const APP_VERSION = "1.5.1";
+
 const state = {
   port: null,
   transport: null,
@@ -38,10 +40,18 @@ const state = {
   serialSupported: false,
   isConnecting: false,
   terminalUntouched: true,
+  deferredPrompt: null,
+  isInstalled: false,
+  installHelpMode: null, // null | "ios" | "other"
 };
 
 const el = {
   langSelect: document.getElementById("lang-select"),
+  appVersionBadge: document.getElementById("app-version-badge"),
+  btnInstallApp: document.getElementById("btn-install-app"),
+  installHelpBanner: document.getElementById("install-help-banner"),
+  installHelpText: document.getElementById("install-help-text"),
+  btnCloseInstallHelp: document.getElementById("btn-close-install-help"),
   serialBadge: document.getElementById("serial-badge"),
   unsupportedBanner: document.getElementById("unsupported-banner"),
   card1: document.getElementById("card-step-1"),
@@ -525,11 +535,48 @@ function updateUIState() {
   updatePartsPreview();
 }
 
+function isStandaloneMode() {
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true
+  );
+}
+
+function isIosDevice() {
+  const ua = window.navigator.userAgent || "";
+  return (
+    /iPad|iPhone|iPod/.test(ua) ||
+    (window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1)
+  );
+}
+
+function syncInstallUi() {
+  const installed = state.isInstalled || isStandaloneMode();
+  if (el.btnInstallApp) {
+    el.btnInstallApp.hidden = installed;
+  }
+  if (el.installHelpBanner) {
+    if (installed || !state.installHelpMode) {
+      el.installHelpBanner.hidden = true;
+    } else {
+      el.installHelpText.textContent =
+        state.installHelpMode === "ios"
+          ? t("pwa.installIosHint")
+          : t("pwa.installOtherHint");
+      el.installHelpBanner.hidden = false;
+    }
+  }
+}
+
 function applyTranslations() {
   applyI18nToDom();
   document.title = t("page.title");
+  if (el.appVersionBadge) {
+    el.appVersionBadge.textContent = `v${APP_VERSION}`;
+  }
   syncFamilySelectLabels();
   syncDeviceAndSerialBadges();
+  syncInstallUi();
   renderManualSlots();
   populateManifestBuildSelect();
   if (state.terminalUntouched) {
@@ -954,6 +1001,49 @@ function setFirmwareMode(mode) {
 
 document.addEventListener("DOMContentLoaded", () => {
   state.serialSupported = "serial" in navigator;
+  state.isInstalled = isStandaloneMode();
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker
+      .register("./sw.js", { scope: "./" })
+      .catch((err) => console.warn("SW registration failed:", err));
+  }
+
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    state.deferredPrompt = event;
+    state.installHelpMode = null;
+    syncInstallUi();
+  });
+
+  window.addEventListener("appinstalled", () => {
+    state.deferredPrompt = null;
+    state.isInstalled = true;
+    state.installHelpMode = null;
+    syncInstallUi();
+    logger.writeLine(t("pwa.installedToast"));
+  });
+
+  if (el.btnInstallApp) {
+    el.btnInstallApp.addEventListener("click", async () => {
+      if (state.deferredPrompt) {
+        state.deferredPrompt.prompt();
+        await state.deferredPrompt.userChoice;
+        state.deferredPrompt = null;
+        syncInstallUi();
+      } else {
+        state.installHelpMode = isIosDevice() ? "ios" : "other";
+        syncInstallUi();
+      }
+    });
+  }
+
+  if (el.btnCloseInstallHelp) {
+    el.btnCloseInstallHelp.addEventListener("click", () => {
+      state.installHelpMode = null;
+      syncInstallUi();
+    });
+  }
 
   const initialLang = detectInitialLanguage();
   setLanguage(initialLang, { persist: false });

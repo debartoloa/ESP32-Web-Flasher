@@ -54,8 +54,8 @@ test("detectFamilyFromChip identifies supported ESP32 families", () => {
   assert.equal(detectFamilyFromChip("RP2040"), null);
 });
 
-test("parseEspWebToolsManifest parses repository manifest.json and validates schema", () => {
-  const manifestPath = path.join(repoRoot, "manifest.json");
+test("parseEspWebToolsManifest parses repository esp-web-tools-manifest.json and validates schema", () => {
+  const manifestPath = path.join(repoRoot, "firmware", "esp-web-tools-manifest.json");
   const raw = fs.readFileSync(manifestPath, "utf8");
   const parsed = parseEspWebToolsManifest(raw);
 

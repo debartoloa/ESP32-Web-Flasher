@@ -22,4 +22,7 @@ desktop.ini
 *.env
 .env*
 
+# Test temporary outputs
+tests/output/
+
 # Nota: firmware/*.bin NON e ignorato per consentire il deploy diretto su GitHub Pages

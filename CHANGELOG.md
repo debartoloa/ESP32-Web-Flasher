@@ -2,6 +2,19 @@
 
 Tutte le modifiche rilevanti a questo progetto saranno documentate in questo file secondo il formato [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.5.1] - 2026-12-24
+
+### Added
+- Conformità PWA completa con isolamento GitHub Pages in `manifest.json` (`id`, `start_url`, `scope` impostati a `"/ESP32-Web-Flasher/"`), icone PNG reali opache (`192x192` e `512x512` con voci separate `any` e `maskable`), screenshot (`wide` e `narrow`), `apple-touch-icon` `180x180` inline in Base64 e `.well-known/assetlinks.json`.
+- Service Worker `sw.js` Network-First (`CACHE_NAME = "esp32-flasher-v1.5.1"`) con precache di shell e icone PNG, registrato in `js/app.js` con `{ scope: "./" }` e logging esplicito `console.warn("SW registration failed:", err)`.
+- Pulsante in-app **`Installa App`** nell'header con gestione `beforeinstallprompt`, `appinstalled`, nascondimento automatico in `standalone` e banner fallback tradotto (iOS Safari / altri browser).
+- Nuovi test CLI `tests/pwa.test.mjs`, runner `tests/run_all.sh` e `tests/README.md`.
+
+### Changed
+- Spostato il precedente manifest ESP Web Tools in `firmware/esp-web-tools-manifest.json` e aggiornato `tests/manifest-utils.test.mjs`.
+- Aggiunti meta tag anti-cache, `mobile-web-app-capable`, `apple-mobile-web-app-status-bar-style="black"`, `viewport-fit=cover` e query string `?v=1.5.1` in `index.html`.
+- Allineata la versione `v1.5.1` ovunque (`index.html`, `js/app.js`, `sw.js`, `CHANGELOG.md`, `README.md`, `tests/run_all.sh`).
+
 ## [1.5.0] - 2026-12-13
 
 ### Added

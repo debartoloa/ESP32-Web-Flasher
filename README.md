@@ -16,17 +16,26 @@ OTA-ESP32/
 ├── src/
 │   └── main.cpp                # Firmware ESP32-S3 (Serial, Wi-Fi AP, mDNS, WebServer + Update OTA)
 ├── .nojekyll                   # Disabilita Jekyll su GitHub Pages
-├── index.html                  # Web Flasher UI a 3 step (esptool-js)
-├── manifest.json               # Manifest ESP Web Tools di riferimento
+├── index.html                  # Web Flasher PWA a 3 step (esptool-js)
+├── manifest.json               # Web App Manifest PWA (scope /ESP32-Web-Flasher/)
+├── sw.js                       # Service Worker Network-First (cache esp32-flasher-v1.5.1)
+├── .well-known/assetlinks.json # Placeholder Android TWA Asset Links
+├── assets/
+│   ├── icons/                  # Icone PNG opache 192x192, 512x512 e apple-touch-icon 180x180
+│   └── img/                    # Screenshot PWA (wide 1280x720 e narrow 540x720)
 ├── css/style.css               # Stile Dark Mode responsive
 ├── js/
-│   ├── app.js                  # Logica Web Serial API (esptool-js), modalità standard e Multi-File
+│   ├── app.js                  # Logica Web Serial API (esptool-js), PWA Install e SW
 │   ├── i18n.js                 # Dizionario multilingua (IT/EN/ES/FR/DE), auto-detection e helper t()
 │   └── manifest-utils.js       # Parser manifest.json ESP Web Tools, offset e pianificazione flash
 ├── tests/
+│   ├── README.md               # Guida test CLI
+│   ├── run_all.sh              # Runner CLI unico (v1.5.1)
+│   ├── pwa.test.mjs            # Test conformità PWA, SW, icone e scope GitHub Pages
 │   ├── i18n.test.mjs           # Test CLI per parità dizionari, detection lingua e binding HTML
 │   └── manifest-utils.test.mjs # Test CLI Node.js per manifest, offset, merged bin e binari repo
 ├── firmware/                   # Generata automaticamente da copy_firmware.py
+│   ├── esp-web-tools-manifest.json # Manifest ESP Web Tools legacy di riferimento
 │   ├── esp32/                  # ESP32 classico (bootloader @ 0x1000)
 │   ├── esp32s3/                # ESP32-S3 (bootloader @ 0x0000)
 │   ├── esp32c3/                # ESP32-C3 (bootloader @ 0x0000)
@@ -84,12 +93,27 @@ L'interfaccia Web Flasher supporta **5 lingue** (`IT`, `EN`, `ES`, `FR`, `DE`) t
 
 ---
 
+## Installazione come PWA (GitHub Pages Isolata)
+
+L'app (`v1.5.1`) è una Progressive Web App installabile con scope isolato **`/ESP32-Web-Flasher/`** in [manifest.json](manifest.json):
+- **Service Worker (`sw.js`):** registrato con `scope: "./"`, precache di shell UI e icone PNG opache (`192x192` e `512x512`).
+- **Pulsante in-app `Installa App`:** gestisce `beforeinstallprompt` / `appinstalled`, si nasconde automaticamente in modalità `standalone` e mostra istruzioni guidate su iOS Safari o browser senza prompt nativo.
+- **Icone Anti-Blocco TLS iOS:** `apple-touch-icon` `180x180` incorporata inline in Base64 nell'`<head>` di `index.html`.
+
+---
+
 ## Test CLI
 
-Esegui la suite di test automatici (Node.js 18+, zero dipendenze) per verificare il parser `manifest.json`, la validazione degli offset, la modalità `merged bin`, la presenza di tutti i binari per famiglia e la parità completa delle traduzioni i18n:
+Esegui il runner completo (JSON, sintassi JS/SW e test automatici Node.js 18+):
 
 ```bash
-node --test tests/*.test.mjs
+bash tests/run_all.sh
+```
+
+Oppure direttamente con Node:
+
+```bash
+node --test tests/manifest-utils.test.mjs tests/i18n.test.mjs tests/pwa.test.mjs
 ```
 
 ---

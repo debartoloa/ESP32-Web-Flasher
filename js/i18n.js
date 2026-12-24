@@ -164,6 +164,13 @@ export const TRANSLATIONS = {
 
     "err.downloadFailed": "Impossibile scaricare {url} (HTTP {status})",
     "err.multifileIncomplete": "Configurazione Multi-File non completa.",
+
+    "pwa.installBtn": "Installa App",
+    "pwa.installTitle": "Installa ESP32 OTA Web Flasher sul dispositivo",
+    "pwa.installIosHint": "Apri in Safari, tocca Condividi → Aggiungi alla schermata Home.",
+    "pwa.installOtherHint": "Apri il menu del browser (⋮) → Installa app (no incognito).",
+    "pwa.installedToast": "[OK] App installata correttamente!",
+    "pwa.closeHint": "OK",
   },
 
   en: {
@@ -320,6 +327,13 @@ export const TRANSLATIONS = {
 
     "err.downloadFailed": "Unable to download {url} (HTTP {status})",
     "err.multifileIncomplete": "Multi-File configuration is incomplete.",
+
+    "pwa.installBtn": "Install App",
+    "pwa.installTitle": "Install ESP32 OTA Web Flasher on your device",
+    "pwa.installIosHint": "Open in Safari, tap Share → Add to Home Screen.",
+    "pwa.installOtherHint": "Open the browser menu (⋮) → Install app (not incognito).",
+    "pwa.installedToast": "[OK] App installed successfully!",
+    "pwa.closeHint": "OK",
   },
 
   es: {
@@ -478,6 +492,13 @@ export const TRANSLATIONS = {
 
     "err.downloadFailed": "No se pudo descargar {url} (HTTP {status})",
     "err.multifileIncomplete": "La configuración Multi-Archivo está incompleta.",
+
+    "pwa.installBtn": "Instalar App",
+    "pwa.installTitle": "Instalar ESP32 OTA Web Flasher en tu dispositivo",
+    "pwa.installIosHint": "Abre en Safari, toca Compartir → Añadir a pantalla de inicio.",
+    "pwa.installOtherHint": "Abre el menú del navegador (⋮) → Instalar app (no incógnito).",
+    "pwa.installedToast": "[OK] ¡App instalada correctamente!",
+    "pwa.closeHint": "OK",
   },
 
   fr: {
@@ -636,6 +657,13 @@ export const TRANSLATIONS = {
 
     "err.downloadFailed": "Impossible de télécharger {url} (HTTP {status})",
     "err.multifileIncomplete": "Configuration Multi-Fichiers incomplète.",
+
+    "pwa.installBtn": "Installer l'App",
+    "pwa.installTitle": "Installer ESP32 OTA Web Flasher sur votre appareil",
+    "pwa.installIosHint": "Ouvrez dans Safari, touchez Partager → Sur l'écran d'accueil.",
+    "pwa.installOtherHint": "Ouvrez le menu du navigateur (⋮) → Installer l'application (hors navigation privée).",
+    "pwa.installedToast": "[OK] Application installée avec succès !",
+    "pwa.closeHint": "OK",
   },
 
   de: {
@@ -794,6 +822,13 @@ export const TRANSLATIONS = {
 
     "err.downloadFailed": "Download von {url} fehlgeschlagen (HTTP {status})",
     "err.multifileIncomplete": "Multi-File-Konfiguration ist unvollständig.",
+
+    "pwa.installBtn": "App installieren",
+    "pwa.installTitle": "ESP32 OTA Web Flasher auf deinem Gerät installieren",
+    "pwa.installIosHint": "In Safari öffnen, auf Teilen tippen → Zum Home-Bildschirm.",
+    "pwa.installOtherHint": "Browser-Menü (⋮) öffnen → App installieren (nicht im Inkognito-Modus).",
+    "pwa.installedToast": "[OK] App erfolgreich installiert!",
+    "pwa.closeHint": "OK",
   },
 };
 
